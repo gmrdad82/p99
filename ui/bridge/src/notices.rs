@@ -54,7 +54,7 @@ mod desktop {
         if space.is_empty() || key.is_empty() {
             return notice;
         }
-        let notice = notice.key(format!("{space}/{key}"));
+        let notice = notice.key(key_of(space, key));
         let Some(sink) = sink else {
             return notice.on_click(Click::open(link(space, key)));
         };
@@ -62,6 +62,10 @@ mod desktop {
         notice.on_click(Click::run_with(move |token| {
             sink(opened(&space, &key, token.as_deref()))
         }))
+    }
+
+    pub fn key_of(space: &str, key: &str) -> String {
+        format!("{space}/{key}")
     }
 
     pub struct Notices {
@@ -81,6 +85,12 @@ mod desktop {
             let notifier = self.notifier.get_or_init(|| Notifier::new(app()));
             notifier.send(notice(space, key, title, body, self.sink.clone()));
         }
+
+        pub fn close(&self, space: &str, key: &str) {
+            if let Some(notifier) = self.notifier.get() {
+                notifier.close(&key_of(space, key));
+            }
+        }
     }
 }
 
@@ -96,6 +106,8 @@ mod desktop {
         }
 
         pub fn send(&self, _space: &str, _key: &str, _title: &str, _body: &str) {}
+
+        pub fn close(&self, _space: &str, _key: &str) {}
     }
 }
 

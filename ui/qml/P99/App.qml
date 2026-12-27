@@ -242,15 +242,36 @@ FocusScope {
             p99Push.ask()
     }
 
+    property var waited: ({})
+
+    function tells(w) {
+        return w.reason !== "pinned" && (w.reason !== "due" || Backend.dayDiff(w.due) <= 1)
+    }
+
+    function takeNotice(space, key) {
+        if (typeof p99Push !== "undefined" && p99Push && p99Push.seen)
+            p99Push.seen(space, key)
+        else if (Backend.impl && Backend.impl.unnotify)
+            Backend.impl.unnotify(space, key)
+    }
+
     function tellBadge() {
-        if (typeof p99Push === "undefined" || !p99Push || !Backend.ready)
+        if (!Backend.ready)
             return
         const counts = {}
+        const now = {}
         for (let i = 0; i < Backend.waiting.count; ++i) {
-            const sp = Backend.waiting.get(i).space
-            counts[sp] = (counts[sp] || 0) + 1
+            const w = Backend.waiting.get(i)
+            counts[w.space] = (counts[w.space] || 0) + 1
+            if (tells(w))
+                now[w.key] = true
         }
-        p99Push.badge(JSON.stringify(counts))
+        for (const key in waited)
+            if (!now[key])
+                takeNotice(key.slice(0, key.indexOf("/")), key.slice(key.indexOf("/") + 1))
+        waited = now
+        if (typeof p99Push !== "undefined" && p99Push)
+            p99Push.badge(JSON.stringify(counts))
     }
 
     Connections {
@@ -272,8 +293,8 @@ FocusScope {
     }
 
     Connections {
-        target: Backend.waiting
-        function onCountChanged() { win.tellBadge() }
+        target: Backend
+        function onWaitingRevChanged() { Qt.callLater(win.tellBadge) }
     }
 
     Connections {

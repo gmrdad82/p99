@@ -17,7 +17,7 @@ static NSString* const P99OpenAction = @"p99.open";
 static NSString* const P99ReadAction = @"p99.read";
 static NSString* const P99TokenKey = @"p99.push.token";
 
-static void forgetThread(NSString* tag)
+static void forgetThread(NSString* tag, NSNumber* until = nil)
 {
     if (![tag isKindOfClass:[NSString class]] || tag.length == 0)
         return;
@@ -25,7 +25,7 @@ static void forgetThread(NSString* tag)
     [center getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification*>* shown) {
         NSMutableArray<NSString*>* gone = [NSMutableArray array];
         for (UNNotification* n in shown)
-            if ([n.request.content.threadIdentifier isEqualToString:tag])
+            if ([n.request.content.threadIdentifier isEqualToString:tag] && !(until && [n.request.content.userInfo[@"at"] isKindOfClass:[NSNumber class]] && [(NSNumber*)n.request.content.userInfo[@"at"] longLongValue] > until.longLongValue))
                 [gone addObject:n.request.identifier];
         if (gone.count > 0)
             [center removeDeliveredNotificationsWithIdentifiers:gone];
@@ -157,7 +157,7 @@ static BOOL tellChallenge(NSDictionary* info)
         completionHandler(UIBackgroundFetchResultNoData);
         return;
     }
-    forgetThread(info[@"tag"]);
+    forgetThread(info[@"tag"], [info[@"at"] isKindOfClass:[NSNumber class]] ? info[@"at"] : nil);
     completionHandler(UIBackgroundFetchResultNewData);
 }
 

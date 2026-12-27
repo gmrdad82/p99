@@ -653,24 +653,15 @@ fn keep(
             if let (None, Some(board)) = (&missed, &last) {
                 local.fill_threads(&client, &slug, board, before.as_ref());
                 let now = crate::client::now();
-                for ping in pinger.heard(&slug, &client, &local, board, before.as_ref(), now) {
-                    let title = title_of(board, &ping.key);
-                    shared.tell(&Said::Notice(crate::api::Notice::of_ping(&ping, &title)));
+                let pings = pinger.heard(&slug, &client, &local, board, before.as_ref(), now);
+                if let Some(me) = pinger.me(&slug, &client) {
+                    for notice in crate::news::news(&slug, board, before.as_ref(), &me, &pings) {
+                        shared.tell(&Said::Notice(notice));
+                    }
                 }
             }
         }
     });
-}
-
-fn title_of(board: &serde_json::Value, key: &str) -> String {
-    board["cards"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|card| card["key"].as_str() == Some(key))
-        .and_then(|card| card["title"].as_str())
-        .unwrap_or_default()
-        .to_owned()
 }
 
 fn send_waiting(local: &Local, client: &Client, slug: &str) {

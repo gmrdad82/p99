@@ -429,6 +429,12 @@ QtObject {
         emit({ event: "update-failed", why: reason })
     }
 
+    property var taken: []
+
+    function unnotify(space, key) {
+        taken = taken.concat([space + "/" + key])
+    }
+
     function sendNotice(spaceSlug, key, kind, text) {
         const c = state.cards.find(x => x.space === spaceSlug && x.key === key)
         emit({ event: "notice", space: spaceSlug, key: key, kind: kind, title: c ? c.title : key, text: text })

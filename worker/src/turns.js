@@ -2,6 +2,7 @@ import { AGENTS, agentOf } from "./agents.js";
 import { owns, reachesItem } from "./grants.js";
 import { K, actorBinds, byOf, viaOf } from "./kit.js";
 import { askEnds, askStatements } from "./needs-you.js";
+import { watchAnswer, watchMine } from "./waiters.js";
 
 export const MOST_TURNS = 8;
 export const UNSEEN_MS = 30 * 60 * 1000;
@@ -283,6 +284,7 @@ async function stop(c, row, { talk, said, me, to, text, again }) {
     `${nameOf(me)} recommends: ${gist(text)}`,
     `You decide: go with ${nameOf(me)}, go with ${nameOf(to)}, or say no and write what you want instead.`,
   ].join("\n");
+  await watchMine(c, row);
   const move = await K.leaveNew(c, row);
   const [moved] = await c.env.DB.batch([
     ...move.statements,
@@ -385,6 +387,7 @@ export async function postTurn(c, rawKey, last = false) {
     if (n !== files.length) K.fail(409, FILES_GONE);
   }
   K.checkUsage(c, "comments", 1, used);
+  if (live && talk.state === "agreed") await watchMine(c, row);
   const uid = body.client_uid;
   const fresh = "(SELECT id FROM comments WHERE client_uid = ?1)";
   const move = last ? { statements: [], tell: () => {} } : await K.leaveNew(c, row);
@@ -434,6 +437,7 @@ export async function postSettle(c, rawKey) {
   const same = live && isIn(talk, me) && (other === null || counterpart(talk, me) === other);
   if (live && !same && other === null) K.fail(409, `${between(talk)} settle this card; ask the person which agent you settle it with`);
   if (!same) {
+    if (live && talk.state === "agreed") await watchMine(c, row);
     const move = await K.leaveNew(c, row);
     const [moved] = await c.env.DB.batch([
       ...move.statements,
@@ -514,6 +518,7 @@ export async function postAgree(c, rawKey, allowed = false) {
     await closeAgreed(c, row, plan, me, author, done);
     return answer(true);
   }
+  await watchMine(c, row);
   const won = "EXISTS (SELECT 1 FROM talks WHERE item_id = ?1 AND email = ?2 AND state = 'agreed' AND comment_id = ?3 AND at = ?4)";
   const ask = agreedAsk(talk, plan);
   const binds = [row.id, mailOf(c), plan.id, c.now];
@@ -696,7 +701,7 @@ const NOTHING_ASKED = `no question waits for the person on this card any more, s
 const NEWER_ASK = `a newer question waits for the person on this card now, so nothing was changed: ${ASK_AGAIN}`;
 
 export function askedStatement(c, itemId) {
-  return c.env.DB.prepare("SELECT at, ask FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(mailOf(c), itemId);
+  return c.env.DB.prepare("SELECT at, ask, comment_id FROM mentions WHERE email = ?1 AND item_id = ?2 AND reason = 'ask'").bind(mailOf(c), itemId);
 }
 
 export function askedOut(row) {
@@ -733,6 +738,7 @@ export async function postAskDone(c, rawKey) {
   if (settled?.state === "stopped" && !isIn(settled, me)) K.fail(409, `the person also has to decide between ${between(settled)} here, so nothing was changed`);
   const keeps = settled?.state === "agreed" && !shared;
   const plan = keeps ? await DB.prepare("SELECT id, body FROM comments WHERE id = ?1").bind(settled.comment_id).first() : null;
+  await watchAnswer(c, row, asked);
   const still = "EXISTS (SELECT 1 FROM mentions WHERE item_id = ?1 AND email = ?2 AND reason = 'ask' AND at = ?3)";
   const [written, , , dropped] = await DB.batch([
     DB.prepare(`${K.EVENT_INSERT} SELECT ?1, ?4, 'already_answered', ?5, 0, ?6, ?7, ?8 WHERE ${still} RETURNING id`).bind(row.id, email, at, c.actor.email, JSON.stringify({ asked: at, done }), c.now, ...actorBinds(c)),

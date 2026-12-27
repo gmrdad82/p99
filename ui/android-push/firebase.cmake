@@ -73,7 +73,11 @@ set(P99_PUSH_COMPONENTS "        <service
         </service>
         <receiver
             android:name=\"com.pitomd.p99.P99Read\"
-            android:exported=\"false\" />
+            android:exported=\"false\">
+            <intent-filter>
+                <action android:name=\"android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED\" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=\"com.pitomd.p99.P99Open\"
             android:exported=\"false\"
@@ -91,7 +95,7 @@ set(P99_PUSH_COMPONENTS "        <service
             android:value=\"false\" />
         <meta-data
             android:name=\"com.google.firebase.messaging.default_notification_channel_id\"
-            android:value=\"cards\" />
+            android:value=\"waits\" />
         <meta-data
             android:name=\"com.google.firebase.messaging.default_notification_icon\"
             android:resource=\"@drawable/p99_notice\" />

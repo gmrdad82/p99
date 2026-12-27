@@ -71,11 +71,11 @@ export const WORDS = {
   notices_are_on: "On",
   notices_blocked: "Blocked in this browser",
   not_now: "Not now",
-  notice_ask: "{what}. Get a notice when someone mentions you, replies to you, reacts to your comment or a card comes due while P99 is open?",
-  mention_ask: "{who} mentioned you on {key}. Get a notice when someone mentions you while P99 is open?",
+  notice_ask: "{what}. Get a notice when a card starts to wait for you while P99 is open?",
   mentioned: "{who} mentioned you on {key}",
   replied: "{who} replied to you on {key}",
-  reacted: "{who} reacted {emoji} to your comment on {key}",
+  asked: "A question for you on {key}",
+  to_check: "{key} waits for your check",
   due_today: "{key} is due today",
   due_tomorrow: "{key} is due tomorrow",
   due_over: "{key} is overdue",
@@ -356,7 +356,7 @@ export const B = {
   ctx: null, root: null, el: null, open: false, data: null, seq: 0, need: DONE_PAGE, ws: null, folk: new Map(), folkSig: "", pics: new Map(),
   view: "board", kind: "", mark: "", who: "", q: "", lane: "", page: 0, marks: {}, span: "week", drawer: false, picked: new Set(),
   conns: new Map(), connsOf: "", connsMine: null, choosing: "", ending: "", how: "",
-  cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, reacts: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null, drawn: "", seenAt: {},
+  cls: "wide", drag: null, over: null, reload: 0, frame: 0, heard: null, waited: null, waitedBy: "", waitedIn: null, shown: null, seen: {}, fans: {}, today: null, cursor: 0, scrolls: null, drawn: "", seenAt: {},
 };
 
 export const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -549,7 +549,7 @@ export function awaitsMark(c) {
   return !!l && norm(l.word) === "validating" && c.mark !== "check" && c.mark !== "cross";
 }
 
-function onMe(c) {
+export function onMe(c) {
   const name = (p) => String((person(p) || {}).username || "").toLowerCase();
   const me = name(B.ctx && B.ctx.me);
   return !!me && (name(c.assignee) || name(c.reporter)) === me;

@@ -49,7 +49,7 @@ pub fn changed(board: &Value, before: Option<&Value>, floor: &str) -> Vec<String
         .collect()
 }
 
-fn due_word(due: &str, today: &str, tomorrow: &str) -> Option<&'static str> {
+pub(crate) fn due_word(due: &str, today: &str, tomorrow: &str) -> Option<&'static str> {
     if due < today {
         Some("overdue")
     } else if due == today {
@@ -99,11 +99,15 @@ pub fn due(space: &str, ledger: &mut Ledger, board: &OneBoard, me: &Me, now: i64
     out
 }
 
+pub(crate) fn due_line(key: &str, word: &str) -> String {
+    match word {
+        "overdue" => format!("{key} is overdue"),
+        word => format!("{key} is due {word}"),
+    }
+}
+
 fn due_ping(space: &str, card: &BoardCard, word: &str) -> Ping {
-    let line = match word {
-        "overdue" => format!("{} is overdue", card.key),
-        word => format!("{} is due {word}", card.key),
-    };
+    let line = due_line(&card.key, word);
     Ping::new(
         space,
         card.project.as_deref(),
@@ -126,7 +130,7 @@ impl Pinger {
         self.me.insert(space.to_owned(), me);
     }
 
-    fn me(&mut self, space: &str, client: &Client) -> Option<Me> {
+    pub fn me(&mut self, space: &str, client: &Client) -> Option<Me> {
         if let Some(me) = self.me.get(space) {
             return Some(me.clone());
         }

@@ -23,8 +23,9 @@ import {
 } from "./boards.js";
 import { flushHooks, hookRoutes, noteHook, noteLanded } from "./hooks.js";
 import { DEVICE_ROUTES } from "./devices.js";
-import { deliver, planPushes } from "./notify.js";
-import { pushLinkRoute } from "./push-links.js";
+import { deliver, planDue, planPushes } from "./notify.js";
+import { ownSaidStatement, watch, watchByHand } from "./waiters.js";
+import { pushLinkRoute, pushReady } from "./push-links.js";
 import { EVERYWHERE, edits, manages, ownReach, owns, requireEditorOf, within, projectFilterSql, grantFromBody, grantJson, grantOf, parked, projectNamed, projectNames, projectsAsked, reachOf, reachesItem, reachesProject, rolesIn, rolesTold, storedGrant, unionReach, viewSql } from "./grants.js";
 import { CODE_GONE, LAST_OWNER, NOT_YOURS, PEOPLE_ROUTES, PROJECT_ROUTES, SIGNED_SPACE_ROUTES, SPACE_ROUTES, spaceOf } from "./spaces.js";
 import { AVATAR_READS, AVATAR_ROUTES, withAvatars } from "./avatars.js";
@@ -1126,6 +1127,7 @@ async function getIssue(c, rawKey) {
   const id = itemKeyId(rawKey);
   const { DB } = c.env;
   const landing = landingStatements(c.env, [id]);
+  const reads = !c.actor.agent && pushReady(c.env, Date.parse(c.now));
   const parts = [
     ["item", DB.prepare(`${ITEM_SELECT} WHERE i.id = ?1`).bind(id)],
     ["comments", DB.prepare(`SELECT *, ${AUTHOR_SHOWN} FROM comments WHERE item_id = ?1 ORDER BY id`).bind(id)],
@@ -1138,6 +1140,7 @@ async function getIssue(c, rawKey) {
       ).bind(id),
     ],
     ...landing.map((statement, at) => [`landing${at}`, statement]),
+    ...(reads ? [["waited", ownSaidStatement(c, id)]] : []),
     ...(c.actor.agent ? [] : [["read", readMark(c, id)]]),
     ["merged", mergedStatement(c, id)],
     ["github", githubLinksStatement(c, id)],
@@ -1150,6 +1153,7 @@ async function getIssue(c, rawKey) {
   const results = Object.fromEntries(parts.map(([name], at) => [name, batched[at]]));
   const mergedRows = results.merged.results;
   const row = allowedItem(c, results.item.results[0] ?? null);
+  if (results.waited?.results.some((m) => m.reason !== "ask")) await watch(c, [row], { only: c.actor.email.toLowerCase(), said: results.waited.results });
   const comments = results.comments.results;
   const attachments = results.files.results;
   const events = outside(c, row) ? results.events.results.filter((ev) => !ev.internal) : results.events.results;
@@ -1291,6 +1295,7 @@ async function postMerge(c) {
     return row;
   });
   for (const row of [target, ...sources]) requireEditorOf(c, row);
+  await watch(c, [target, ...sources]);
   const folded = (r) => r.duplicate_of === into && !r.open && r.resolution === "duplicate";
   const moving = sources.filter((r) => !folded(r));
   const actor = c.actor.email;
@@ -1332,6 +1337,7 @@ async function patchIssue(c, rawKey) {
   refuseGone(body);
   const row = await loadItem(c, rawKey);
   requireEditorOf(c, row);
+  await watch(c, [row]);
   if (Object.prototype.hasOwnProperty.call(body, "project")) return patchProject(c, row, body);
   const has = (field) => Object.prototype.hasOwnProperty.call(body, field);
   const next = { kind: row.kind, assignee: row.assignee, title: row.title, body: row.body, mark: row.mark ?? null, due: row.due ?? null };
@@ -1456,6 +1462,7 @@ async function postComment(c, rawKey) {
   if (asked !== null && (!parent || parent.item_id !== row.id)) fail(400, PARENT_RULE);
   await mayComment(c, row, { answers: body.answers ?? null });
   checkUsage(c, "comments", 1, used);
+  await watch(c, [row]);
   let results;
   try {
     results = await DB.batch([
@@ -1699,6 +1706,7 @@ async function putAttachment(c, rawKey, rawUid) {
     ]);
     return json(201, attachmentOf({ ...reserved, sha256 }));
   }
+  await watchByHand(c, row);
   const results = await DB.batch([
     DB.prepare("UPDATE attachments SET stored_at = ?3, stored_token = ?2, sha256 = ?4 WHERE id = ?1 AND stored_at IS NULL RETURNING id").bind(
       reserved.id,
@@ -2887,6 +2895,11 @@ const TAGGED = new Map([
   [getWaiting, ["cards", "mentions", "pins", "seen"]],
 ]);
 
+function unplanned(error) {
+  console.error(`push: ${error && error.message ? error.message : String(error)}`);
+  return [];
+}
+
 async function runHandler(c, handler, args) {
   const named = nameOf(c);
   if (c.request.method === "GET" && TAGGED.has(handler)) {
@@ -2902,14 +2915,11 @@ async function runHandler(c, handler, args) {
   else if (!c.connector) c.ctx.waitUntil(linkFreshen(c.env, Date.now(), c.request.method !== "GET" && /\/codes(\/|$)/.test(c.url.pathname)));
   if (c.outbox.length > 0) await flushMail(c);
   if (c.pushes.length > 0) c.ctx.waitUntil(flushPushes(c));
-  if (c.hooked && c.hooked.length > 0) {
-    const told = await planPushes(c, c.hooked).catch((error) => {
-      console.error(`push: ${error && error.message ? error.message : String(error)}`);
-      return [];
-    });
+  if (c.watched) {
+    const told = await planPushes(c, c.hooked ?? []).catch(unplanned);
     if (told.length > 0) c.ctx.waitUntil(deliver(c.env, told, Date.now()).catch(() => {}));
-    c.ctx.waitUntil(flushHooks(c));
   }
+  if (c.hooked && c.hooked.length > 0) c.ctx.waitUntil(flushHooks(c));
   return c.tag ? withTag(response, c.tag.etag) : response;
 }
 
@@ -3006,7 +3016,12 @@ async function testTables(env) {
 
 async function dueStep(env, at) {
   const events = await dueTurn(env, at);
-  if (events.length > 0) await hubCall(env, (hub) => hub.publish(events.map((event) => ({ ...event, space: spaceOf(env).slug }))));
+  if (events.length === 0) return;
+  const told = await planDue(env, events, at).catch(unplanned);
+  await Promise.all([
+    hubCall(env, (hub) => hub.publish(events.map((event) => ({ ...event, space: spaceOf(env).slug })))),
+    deliver(env, told, Date.now()).catch(() => {}),
+  ]);
 }
 
 async function chore(name, job) {

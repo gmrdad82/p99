@@ -239,7 +239,8 @@ fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared()
     let manifest = read("ui/android-push/firebase.cmake");
     let fcm = read("worker/src/fcm.js");
     for field in [
-        "badge",
+        "at",
+        "channel",
         "agent",
         "person",
         "picture",
@@ -257,7 +258,14 @@ fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared()
         );
     }
     assert!(manifest.contains("android:name=\\\"com.pitomd.p99.P99Read\\\""));
-    assert!(manifest.contains("android:exported=\\\"false\\\" />"));
+    let declared = between(
+        &manifest,
+        "android:name=\\\"com.pitomd.p99.P99Read\\\"",
+        "</receiver>",
+    );
+    let (tag, inside) = declared.split_once('>').unwrap();
+    assert!(tag.contains("android:exported=\\\"false\\\""));
+    assert!(inside.contains("android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED"));
     assert!(push.contains("SEMANTIC_ACTION_MARK_AS_READ"));
     assert!(push.contains("new Notification.BigTextStyle()"));
     assert!(
@@ -270,10 +278,78 @@ fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared()
     );
     assert!(push.contains(".setAllowSystemGeneratedContextualActions(false)"));
     assert!(push.contains("if (count == 1)\n            summary.setContentIntent(card);"));
-    assert!(push.contains(".setNumber(badge)"));
-    assert!(push.contains("channel.setShowBadge(true)"));
     assert!(receiver.contains("goAsync()"));
     assert!(receiver.contains("put(\"key\", key).put(\"token\", token).put(\"device\", device)"));
+}
+
+#[test]
+fn android_counts_one_for_each_card_that_waits_and_sets_no_number_of_its_own() {
+    let push = read("ui/android/src/com/pitomd/p99/P99Push.java");
+    assert!(!push.contains("setNumber("));
+    assert!(push.contains("CHANNEL = \"waits\";"));
+    assert!(push.contains("channel.setShowBadge(true)"));
+    let summary = between(
+        &push,
+        "private static void summarize(",
+        "\n    private static ",
+    );
+    assert!(summary.contains(".setGroupSummary(true)"));
+    assert!(summary.contains(".setBadgeIconType(Notification.BADGE_ICON_NONE)"));
+    assert!(
+        between(&read("ui/app/push_android.cpp"), "void Push::badge(", "\n}")
+            .trim_end()
+            .ends_with('{')
+    );
+    let manifest = read("ui/android-push/firebase.cmake");
+    let default = between(&manifest, "default_notification_channel_id", "/>");
+    assert!(default.contains("android:value=\\\"waits\\\""));
+}
+
+#[test]
+fn android_puts_one_kind_in_place_of_the_old_ones_and_keeps_every_off_the_person_chose() {
+    let push = read("ui/android/src/com/pitomd/p99/P99Push.java");
+    assert!(push.contains("BEFORE = { \"mentions\", \"assigned\", \"updates\", \"due\" };"));
+    let channels = between(&push, "synchronized void channels(", "\n    static ");
+    let made = channels.find("createNotificationChannel(channel)").unwrap();
+    let retired = channels.find("deleteNotificationChannel(id)").unwrap();
+    assert!(
+        made < retired,
+        "an old kind goes before its settings are kept"
+    );
+    for kept in [
+        "getNotificationChannel(CHANNEL) != null",
+        "before.getImportance()",
+        "before.getSound()",
+        "before.getVibrationPattern()",
+        "before.shouldVibrate()",
+        "none ? NotificationManager.IMPORTANCE_NONE",
+        "edit.putStringSet(OFF, off)",
+    ] {
+        let at = channels.find(kept).unwrap_or_else(|| panic!("no {kept}"));
+        assert!(at < retired, "{kept}");
+    }
+    assert!(push.contains("if (off(context, data.get(\"channel\"))"));
+    let receiver = read("ui/android/src/com/pitomd/p99/P99Read.java");
+    assert!(receiver.contains("ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED"));
+    assert!(receiver.contains("P99Push.chosen(context);"));
+    assert!(
+        read("ui/android-push/firebase.cmake")
+            .contains("android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED")
+    );
+}
+
+#[test]
+fn a_late_banner_or_removal_of_an_older_state_changes_nothing_on_a_phone() {
+    let push = read("ui/android/src/com/pitomd/p99/P99Push.java");
+    let newer = between(&push, "static synchronized boolean newer(", "\n    static ");
+    assert!(newer.contains("if (shows ? at <= last : at < last)\n            return false;"));
+    assert!(newer.contains("edit.commit();"), "it outlives a restart");
+    assert!(push.contains("newer(context, tag, data.get(\"at\"), true)"));
+    assert!(push.contains("newer(context, tag, data.get(\"at\"), false)"));
+    let ios = read("ui/app/push_ios.mm");
+    let forget = between(&ios, "static void forgetThread(", "\n}\n");
+    assert!(forget.contains("longLongValue] > until.longLongValue"));
+    assert!(ios.contains("forgetThread(info[@\"tag\"], [info[@\"at\"]"));
 }
 
 fn between<'a>(text: &'a str, from: &str, to: &str) -> &'a str {

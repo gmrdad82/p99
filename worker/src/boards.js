@@ -3,6 +3,7 @@ import { AUTO_MARK_SQL, CROSS_HOLDS, DONE_AT, LANES, LANE_AT_SQL, MARKS_WHERE, S
 import { EVERYWHERE, grantOf, ownReach, parked, reachesItem, unionReach } from "./grants.js";
 import { moveByLane, moveMany } from "./one-board.js";
 import { noteHook } from "./hooks.js";
+import { laned, watch } from "./waiters.js";
 import { LONG_KEY, generateKeyBetween, generateNKeysBetween } from "./order.js";
 import { LANES_CTE, LANES_SQL } from "./lanes.js";
 
@@ -118,6 +119,7 @@ export async function patchLabel(c, rawId) {
 
 function labelStatements(c, row, to, opts = {}) {
   const { DB } = c.env;
+  if (Number.isInteger(to.at)) laned(c, to.id, to.at);
   const closes = Boolean(to.closes);
   const wasOpen = Boolean(row.open);
   const resolution = closes ? (opts.resolution ?? (wasOpen ? "fixed" : row.resolution)) : null;
@@ -216,6 +218,7 @@ export async function reopenItem(c, row, role = "inbox", opts = {}) {
 
 async function applyLabel(c, row, to, opts) {
   const plan = labelStatements(c, row, to, opts);
+  await watch(c, [row]);
   const results = await c.env.DB.batch(plan.statements);
   if (!results[0].meta.changes) K.fail(409, MOVED, "moved");
   plan.after();

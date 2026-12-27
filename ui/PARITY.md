@@ -128,7 +128,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Feature | Where in the app | State |
 |---|---|---|
 | Offline copy and the queue | banner, cloud on tiles, Settings › Waiting to send | done |
-| System notifications from `Event::Notice`; a click focuses the window on the card | pito_notify (D-Bus, UserNotifications, toasts), silent, one per card, bursts collapsed; none on phones | done |
+| System notifications from `Event::Notice` when a card starts to wait for the person; a click focuses the window on the card, and the notice goes when the card no longer waits | pito_notify (D-Bus, UserNotifications, toasts), silent, one per card, bursts collapsed; none on phones | done |
 | Updates (desktop): dot, Check for updates, auto-update, Restart to update; a staged version applied at start | Settings › Updates, bar over the board | done |
 | Install p99 and its skill for your agents (desktop): the installed `p99`'s version and for which agents its skill is installed, Install or Update; an older `p99` at `~/.local/bin/p99` and a stale skill refreshed once at start with a toast; a `p99` installed by hand elsewhere named and left | Settings › Agents › Install p99 and its skill, bar over the board | done |
 

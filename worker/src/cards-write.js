@@ -7,6 +7,7 @@ import { lookalike, ownReach, projectNamed, reachesProject, requireEditorOf } fr
 import { shownNameSql } from "./people.js";
 import { usernameSql } from "./usernames.js";
 import { BOARD_LANES_SQL } from "./lanes.js";
+import { watch, watchByHand } from "./waiters.js";
 
 export const CARDS_BOARD = "Cards";
 const LANE_COLORS = ["#539bf5", "#986ee2", "#c69026", "#e0823d", "#e5534b", "#39a5a0"];
@@ -297,6 +298,7 @@ export async function postCardStatus(c, rawKey) {
       return K.json(200, { card: await loadCard(c, key), comment: commentJson(seen) });
     }
   }
+  await watch(c, [row]);
   const lanes = await cardsBoard(c);
   const to = { ...laneAt(lanes, index), closes: closing ? 1 : 0, at: index };
   const moving = row.label_id !== to.id || Boolean(row.open) === closing;
@@ -343,6 +345,7 @@ export async function postCardLink(c, rawKey) {
   const note = noteOf(body.note);
   if (note !== null && [...note].length > MAX_NOTE_CHARS) K.fail(400, NOTE_RULE);
   const { DB } = c.env;
+  await watchByHand(c, row);
   const results = await DB.batch([
     eventStatement(c, row.id, c.actor.email, "link", { ref, note }, true),
     K.readStatement(c, row.id),

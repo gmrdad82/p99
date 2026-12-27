@@ -109,7 +109,7 @@ export function payloadOf(message) {
     return {
       message: {
         token: message.device.token,
-        data: strings({ type: message.kind, tag: message.collapse, badge: message.badge, space: message.space, key: message.key }),
+        data: strings({ type: message.kind, tag: message.collapse, badge: message.badge, space: message.space, key: message.key, at: message.at }),
         android: { priority: "NORMAL", ttl: `${DAY_S}s` },
       },
     };
@@ -140,6 +140,7 @@ export function payloadOf(message) {
           picture_v: message.pictureVersion,
           read: message.read,
           read_url: message.readUrl,
+          at: message.at,
         }),
       },
       android: { priority: "HIGH", ttl: `${DAY_S}s` },

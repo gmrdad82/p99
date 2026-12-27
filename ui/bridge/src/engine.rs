@@ -783,6 +783,10 @@ impl CoreEngine {
         self.notices.send(space, key, title, text);
     }
 
+    pub fn unnotify(&self, space: &str, key: &str) {
+        self.notices.close(space, key);
+    }
+
     pub fn local_link(&self, link: &str) -> String {
         let held = self
             .sample
