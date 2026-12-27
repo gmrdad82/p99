@@ -10,6 +10,7 @@ Item {
     property string note: ""
     property bool selected: false
     property bool ringed: false
+    property bool chooses: false
     property bool urgent: false
     property bool muted: false
     property string space: Backend.space
@@ -21,7 +22,17 @@ Item {
     Accessible.role: Accessible.Button
     Accessible.name: r.text
     Accessible.description: r.count.length ? r.count : r.note
+    Accessible.checkable: r.chooses
+    Accessible.checked: r.chooses && r.selected
     Accessible.onPressAction: r.clicked()
+    activeFocusOnTab: r.chooses && !Theme.touch
+    Keys.enabled: r.chooses
+    Keys.onPressed: e => {
+        if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+            e.accepted = true
+            r.clicked()
+        }
+    }
 
     Rectangle {
         objectName: Theme.shape("pill", r.face)
@@ -32,6 +43,7 @@ Item {
         color: r.selected ? (r.ringed ? Theme.tint(Theme.accent, 0.15) : Theme.lifted) : hover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
         border.width: r.selected && r.ringed ? 1 : 0
         border.color: Theme.tint(Theme.accent, 0.45)
+        FocusRing { shown: r.activeFocus; gap: -2 }
         Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     }
 

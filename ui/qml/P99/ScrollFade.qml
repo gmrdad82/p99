@@ -74,7 +74,7 @@ Item {
     }
     Connections {
         target: Backend
-        function onProjectChanged() { edge.reveal() }
+        function onProjectsSet() { edge.reveal() }
         function onSpaceChanged() { edge.reveal() }
         function onAllSpacesChanged() { edge.reveal() }
         function onReadyChanged() { edge.reveal() }

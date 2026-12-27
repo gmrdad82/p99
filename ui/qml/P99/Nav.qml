@@ -281,9 +281,10 @@ QtObject {
     }
 
     function leaveProject() {
-        if (!Backend.fromAll)
-            return showProject("")
-        Backend.setAllSpaces(true)
+        const all = Backend.fromAll
+        Backend.chooseProjects([])
+        if (all)
+            Backend.setAllSpaces(true)
         go("board")
     }
 
@@ -335,9 +336,13 @@ QtObject {
     }
 
     function showAll() {
-        if (Backend.allSpaces)
+        if (Backend.chosen.length)
+            Backend.chooseProjects([])
+        go("board")
+    }
+
+    function toggleProject(slug, name, shown) {
+        if (shown !== Backend.isChosen(slug, name) || Backend.toggleProject(slug, name))
             go("board")
-        else
-            showProject("")
     }
 }
