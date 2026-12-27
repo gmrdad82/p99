@@ -35,7 +35,7 @@ Button {
     hoverEnabled: true
     Accessible.description: waiting ? "Working" : ""
 
-    property color fore: look === "primary" ? Theme.accentInk : look === "danger" ? Theme.dangerInk : look === "ghost" ? Theme.soft : Theme.ink
+    property color fore: look === "primary" ? Theme.accentInk : look === "danger" ? Theme.dangerInk : look === "ghost" ? Theme.soft : look === "quiet" ? Theme.faint : Theme.ink
 
     Keys.onPressed: event => { event.accepted = b.waiting && event.key !== Qt.Key_Escape && event.key !== Qt.Key_Back }
     Keys.onReleased: event => { if (b.waiting) event.accepted = true }
@@ -54,14 +54,14 @@ Button {
                 implicitWidth: label.implicitWidth
                 implicitHeight: label.implicitHeight
                 anchors.verticalCenter: parent.verticalCenter
-                Words { id: label; text: b.text; color: b.fore; strong: true; size: b.face > Theme.control + 2 ? Theme.body : Theme.controlText; opacity: b.showing ? 0 : 1 }
+                Words { id: label; text: b.text; color: b.fore; strong: b.look !== "quiet"; size: b.look === "quiet" ? Theme.small + 1 : b.face > Theme.control + 2 ? Theme.body : Theme.controlText; opacity: b.showing ? 0 : 1 }
                 Shimmer {
                     objectName: "btn-busy"
                     visible: b.showing
                     anchors.fill: parent
                     text: b.text
                     size: label.size
-                    strong: true
+                    strong: label.strong
                     colour: b.fore
                     low: 0.45
                     period: 1200

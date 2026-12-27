@@ -39,7 +39,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `due` sets or clears the due day | the card's Due | `p99 edit <KEY> --due <when>` | the card |
 | `mark` checks or crosses a card | the card's Mark, Validating and Done | `p99 mark <KEY> <MARK> --note <text>` | the card |
 | `edit` changes title, details, kind or project | the card's Edit | `p99 edit <KEY> --title <text> --text <text> --kind <KIND> --project <name>` | the card |
-| `attach` adds files to a card | the card's Attach file | `p99 card attach <KEY> <FILE>` | `key` `attachments` |
+| `attach` adds files to a card | the card's Attach | `p99 card attach <KEY> <FILE>` | `key` `attachments` |
 | `dismiss` takes a card off Waiting | Waiting on you | `p99 dismiss <KEY>` | `key` `dismissed` |
 | `undismiss` puts it back | Waiting on you, Undo | `p99 dismiss <KEY> --off` | `key` `dismissed` |
 | `answerAsk` says go, to one of its agents, or no to an agreed plan or where the two don't agree | Waiting on you, the foot of the card | `p99 reader go <KEY> <note> --with <agent>`, `p99 reader no <KEY> <note>` | `key` `go` |

@@ -19,7 +19,7 @@ if (typeof FontFace === "function" && document.fonts) {
 const MAX_FILE = 20 * 1024 * 1024;
 const MAX_FILES = 30;
 const THUMB = 640;
-const MINI = 160;
+const MINI = 240;
 const SLOW_MS = 4000;
 const GIVE_UP_MS = 20000;
 const BUSY_S = [1, 2, 4, 8];
@@ -65,7 +65,6 @@ const WORDS = {
   copy_link: "Copy link",
   copied: "Copied",
   no_card: "There's no card {key} here for you.",
-  pdf: "PDF",
   pdf_pages: { one: "PDF · 1 page", other: "PDF · {count} pages" },
   kind_bug: "Bug",
   kind_feature: "Idea",
@@ -191,7 +190,10 @@ const WORDS = {
   mark_to_done: "Move to Done",
   mark_why: "Why?",
   mark_why_label: "Why",
+  attach: "Attach",
   attach_file: "Attach file",
+  files: { one: "1 file", other: "{count} files" },
+  files_none: "No files",
   more_tools: "Duplicate or add a link",
   save_details: "Save",
   mark_by: "by {who}",
@@ -524,6 +526,8 @@ function thumb(a, wide = THUMB, done = () => {}, lost = () => {}) {
   return c;
 }
 const REFRESH = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M15.8 10A5.8 5.8 0 1 1 13.9 5.7M14.2 2.6V6H10.8"/></svg>';
+const IMAGE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M4.4 3.8H15.6A1.8 1.8 0 0 1 17.4 5.6V14.4A1.8 1.8 0 0 1 15.6 16.2H4.4A1.8 1.8 0 0 1 2.6 14.4V5.6A1.8 1.8 0 0 1 4.4 3.8ZM4.6 13.8L8.6 9.6L11 12L12.8 10.4L15.6 13.4M12.6 7.4H12.7"/></svg>';
+const PAGE = '<svg viewBox="0 0 48 62" aria-hidden="true"><path class="sheet" d="M4.5 .5H33L47.5 15V57.5A4 4 0 0 1 43.5 61.5H4.5A4 4 0 0 1 .5 57.5V4.5A4 4 0 0 1 4.5 .5Z"/><path class="fold" d="M33 .5V12A3 3 0 0 0 36 15H47.5Z"/></svg>';
 const PLAY = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 4.6C7 3.8 7.9 3.3 8.6 3.7L16.6 9.1C17.2 9.5 17.2 10.5 16.6 10.9L8.6 16.3C7.9 16.7 7 16.2 7 15.4Z"/></svg>';
 function sign(svg, cls) {
   const e = h("span", { class: cls, "aria-hidden": "true" });
@@ -542,35 +546,94 @@ function nearby(e, run) {
   }, { rootMargin: "200px" });
   eye.observe(e);
 }
-function mini(a) {
+function fileFace(name) {
+  const e = h("span", { class: "p99-tile-page", "aria-hidden": "true" });
+  e.innerHTML = PAGE;
+  e.append(h("b", { text: (/\.([a-z0-9]{1,4})$/i.exec(name || "") || ["", ""])[1].toUpperCase() }));
+  return e;
+}
+function slab(svg) { return sign(svg, "p99-tile-slab"); }
+function twoLines(name, room, wide) {
+  if (room <= 0 || wide(name) <= room) return [name];
+  const all = Array.from(name);
+  const most = (low, high, text) => {
+    while (low < high) {
+      const at = (low + high + 1) >> 1;
+      if (wide(text(at)) <= room) low = at;
+      else high = at - 1;
+    }
+    return low;
+  };
+  const full = most(1, all.length, (n) => all.slice(0, n).join(""));
+  let cut = full;
+  for (let n = full; n > full / 2; n--) if (/[\s_-]/.test(all[n - 1])) { cut = n; break; }
+  const rest = all.slice(cut);
+  if (wide(rest.join("")) <= room) return [all.slice(0, cut).join(""), rest.join("")];
+  const middle = (n) => rest.slice(0, Math.floor(n / 2)).join("") + "…" + rest.slice(rest.length - Math.ceil(n / 2)).join("");
+  return [all.slice(0, cut).join(""), middle(most(1, rest.length - 1, middle))];
+}
+const ruler = document.createElement("canvas").getContext("2d");
+function nameTiles(ul) {
+  for (const e of ul.querySelectorAll(".p99-tile-name")) {
+    const css = getComputedStyle(e);
+    ruler.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    const lines = twoLines(e.p99Name, e.clientWidth - 1, (text) => ruler.measureText(text).width);
+    if (lines.join("\n") !== e.p99Lines) e.replaceChildren(...lines.flatMap((line, n) => (n ? [h("br"), line] : [line])));
+    e.p99Lines = lines.join("\n");
+  }
+}
+const tilesSeen = new ResizeObserver((all) => all.forEach((x) => nameTiles(x.target)));
+if (document.fonts) document.fonts.addEventListener("loadingdone", () => root && root.querySelectorAll(".p99-tiles").forEach(nameTiles));
+function tileList(cls, kids) {
+  const ul = h("ul", { class: "p99-tiles" + (cls ? " " + cls : "") }, kids);
+  tilesSeen.observe(ul);
+  return ul;
+}
+function tileKids(name, face, small) {
+  const words = h("span", { class: "p99-tile-name", text: name });
+  words.p99Name = name;
+  return [h("span", { class: "p99-tile-face" }, face), words, small ? h("small", { text: small }) : null];
+}
+function tile(a) {
   const name = a.name || "file";
-  const box = lensable(a, null, "p99-mini");
-  box.title = name;
-  box.setAttribute("aria-label", name);
-  const come = (e) => motion(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+  const long = a.pages ? say("pdf_pages", { count: a.pages }, a.pages) + ", " : "";
+  const kids = tileKids(name, framed(a) ? slab(plays(a) ? PLAY : IMAGE) : fileFace(name), size(a.bytes || 0));
+  const shown = framed(a) || plays(a);
+  const box = shown ? lensable(a, kids, "p99-tile") : h("a", { href: "#", class: "p99-tile", onclick: a.view ? seal(a) : download(a) }, kids);
+  const label = name + ", " + long + size(a.bytes || 0);
+  box.title = name + (long ? "\n" + long.slice(0, -2) : "");
+  box.setAttribute("aria-label", label);
+  if (!framed(a)) return box;
+  const [face, , small] = kids;
+  const come = (e, more) => {
+    face.replaceChildren(h("span", { class: "p99-tile-pic" }, e, more));
+    motion(e, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+  };
   const lost = () => {
+    if (plays(a)) return;
     box.setAttribute("data-failed", "");
     box.setAttribute("aria-label", say("retry") + ": " + name);
-    box.replaceChildren(sign(REFRESH, "p99-mini-i"), h("span", { class: "p99-mini-name", text: name }));
+    small.textContent = say("retry");
+    face.replaceChildren(slab(REFRESH));
   };
   const load = () => {
     box.removeAttribute("data-failed");
-    box.setAttribute("aria-label", name);
+    box.setAttribute("aria-label", label);
+    small.textContent = size(a.bytes || 0);
     if (plays(a)) {
-      const long = h("small", { class: "p99-mini-long" });
       const film = h("video", { src: a.src + "#t=0.1", preload: "metadata", playsinline: true, tabindex: "-1", "aria-hidden": "true" });
       film.muted = true;
-      film.addEventListener("loadedmetadata", () => { long.textContent = clocked(film.duration); });
-      film.addEventListener("loadeddata", () => come(film));
-      film.addEventListener("error", lost);
-      return box.replaceChildren(film, sign(PLAY, "p99-mini-play"), long);
+      film.addEventListener("loadeddata", () => come(film, [sign(PLAY, "p99-tile-play"), h("small", { class: "p99-tile-long", text: clocked(film.duration) })]), { once: true });
+      return;
     }
-    if (!a.src) return box.replaceChildren(thumb(a, MINI, come, lost));
+    if (!a.src) {
+      const pic = thumb(a, MINI, () => come(pic), lost);
+      return;
+    }
     const img = h("img", { alt: "", decoding: "async" });
-    img.addEventListener("load", () => come(img));
-    img.addEventListener("error", lost);
+    img.addEventListener("load", () => come(img), { once: true });
+    img.addEventListener("error", lost, { once: true });
     img.src = a.src;
-    box.replaceChildren(img);
   };
   box.addEventListener("click", (e) => {
     if (!box.hasAttribute("data-failed")) return;
@@ -581,16 +644,11 @@ function mini(a) {
   nearby(box, load);
   return box;
 }
-function miniLine(a) {
-  const name = a.name || "file";
-  const kids = [fileFace(), h("span", { class: "p99-mini-name", text: name }), h("small", { text: size(a.bytes || 0) })];
-  return plays(a) ? lensable(a, kids, "p99-mini-line") : h("a", { href: "#", class: "p99-mini-line", title: name, onclick: a.view ? seal(a) : download(a) }, kids);
+function fileTiles(list, cls) {
+  return tileList(cls, list.map((a) => h("li", { "data-file": String(a.id) }, tile(a))));
 }
 function noteFiles(list) {
-  if (!list.length) return null;
-  const pictures = list.filter(framed), rest = list.filter((a) => !framed(a));
-  return h("div", { class: "p99-held" }, [[pictures, mini], [rest, miniLine]].filter(([some]) => some.length).map(([some, draw]) =>
-    h("ul", null, some.map((a) => h("li", { "data-file": String(a.id) }, draw(a))))));
+  return list.length ? fileTiles(list, "p99-held") : null;
 }
 function citing(body, byId) {
   const ids = [];
@@ -690,7 +748,8 @@ function lens(list, i) {
   const film = h("video", { class: "p99-lens-film", controls: true, playsinline: true, hidden: true });
   const drop = () => { if (url) URL.revokeObjectURL(url); url = null; film.pause(); film.removeAttribute("src"); };
   const name = h("span", { class: "p99-lens-name" });
-  const box = viewer(say("preview"), "p99-viewer p99-lens", [pic, film, h("div", { class: "p99-lens-bar" }, name, closer(unview))], () => { drop(); removeEventListener("resize", resize); });
+  const get = h("button", { type: "button", class: "p99-lens-get", text: say("download"), onclick: (e) => download(list[i])(e) });
+  const box = viewer(say("preview"), "p99-viewer p99-lens", [pic, film, h("div", { class: "p99-lens-bar" }, name, get, closer(unview))], () => { drop(); removeEventListener("resize", resize); });
   let room = [box.clientWidth, box.clientHeight];
   const one = () => 1 / (devicePixelRatio || 1);
   const fit = () => Math.min((room[0] - 2 * EDGE) / nat[0], (room[1] - 2 * EDGE) / nat[1], one());
@@ -720,6 +779,7 @@ function lens(list, i) {
     full = false;
     drop();
     name.textContent = (a.name || say("preview")) + (list.length > 1 ? "  ·  " + (i + 1) + " / " + list.length : "");
+    get.hidden = !a.id;
     pic.alt = a.name || "";
     pic.style.visibility = "hidden";
     pic.hidden = plays(a);
@@ -775,7 +835,7 @@ function lens(list, i) {
     still();
   }, { passive: false });
   box.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.key === " " && e.target === get)) return;
     if (e.key === " " && !film.hidden) { if (film.paused) film.play().catch(() => {}); else film.pause(); }
     else if (e.key === " " || e.key === "z" || e.key === "Z") flip(last);
     else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && list.length > 1) show(i + (e.key === "ArrowLeft" ? -1 : 1));
@@ -803,14 +863,6 @@ function seal(a) {
         closer(unview)),
       h("iframe", { src: a.view, title: name, sandbox: a.type === "application/pdf" ? null : "allow-scripts allow-popups", referrerpolicy: "no-referrer", allow: "" })]);
   };
-}
-function media(a) {
-  const t = a.type || "";
-  if (!a.src) return /^image\//.test(t) ? lensable(a, thumb(a)) : null;
-  if (/^image\//.test(t)) return lensable(a, h("img", { src: a.src, alt: a.name || "", loading: "lazy", decoding: "async" }), "p99-media");
-  if (/^video\//.test(t)) return h("video", { class: "p99-media", src: a.src + "#t=0.1", controls: true, preload: "metadata", playsinline: true, "aria-label": a.name || "" });
-  if (/^audio\//.test(t)) return h("audio", { class: "p99-media", src: a.src, controls: true, preload: "none", "aria-label": a.name || "" });
-  return null;
 }
 function download(a) {
   return (e) => {
@@ -1724,7 +1776,9 @@ function refit(key, t, own) {
     fhead.replaceWith(h("header", { class: head.className }));
   }
   const said = new Map(CHANGES.map((q) => [q, saidIn(old, q)]));
+  const counts = [old, fresh].map((e) => e.querySelector(".p99-files-count"));
   blend(old, ahead(Array.from(old.children), was), ahead(Array.from(fresh.children), now), was);
+  if (counts[0] && counts[1] && counts[0].isConnected) counts[0].replaceWith(counts[1]);
   for (const [q, text] of said) {
     const e = old.querySelector(q);
     if (e && text !== null && saidIn(old, q) !== text) motion(e, [{ opacity: 0.15 }, { opacity: 1 }], { duration: 200, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
@@ -1999,8 +2053,8 @@ function thread(t) {
     shots.length ? summed(h("div", { class: "p99-shots" }, shots.map((a) =>
       h("figure", { class: "p99-shot", "data-role": a.role }, lensable(a, thumb(a)), h("figcaption", { text: say("shot_" + a.role, { n: (a.mark || 0) + 1 }) }))
     )), shots) : null,
-    loose.length ? fileList(loose, true) : null,
-    edit ? attachBox(i) : null,
+    edit || loose.length ? filesHead(i, edit, loose.length) : null,
+    loose.length ? summed(fileTiles(loose, "p99-files"), loose.map((a) => a.id)) : null,
     h("h3", { class: "p99-discussion" }, h("span", { text: say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }), orderPick()),
     h("ol", { class: "p99-thread" }, entries(t, byId, mine)),
     commentForm(i, t));
@@ -2273,9 +2327,11 @@ function toolLabel(cls, art, input, words) {
   face.innerHTML = art;
   return h("label", { class: "p99-tool " + cls, title: words }, input, face, h("span", { class: "p99-sr", text: words }));
 }
-function attachBox(i) {
+function filesHead(i, edit, count) {
+  const said = h("span", { class: "p99-files-count", "data-none": !count, text: count ? say("files", { count }, count) : say("files_none") });
+  if (!edit) return h("div", { class: "p99-details-attach" }, h("h3", null, said));
   const input = h("input", { type: "file", multiple: true, "aria-label": say("attach_file") });
-  const box = h("div", { class: "p99-details-attach" }, h("label", { class: "p99-attach" }, input, clip(), h("span", { text: say("attach_file") })), statusLine());
+  const box = h("div", { class: "p99-details-attach" }, h("h3", null, said, h("label", { class: "p99-attach" }, input, clip(), h("span", { text: say("attach") }))), statusLine());
   input.addEventListener("change", () => {
     const items = Array.from(input.files || []).map((f) => ({ uid: uid(), role: "file", name: f.name || "file", blob: f }));
     input.value = "";
@@ -2359,23 +2415,6 @@ export function leap() {
   const lid = head.getBoundingClientRect().height + (to.matches(".p99-details") ? 6 : FOLD_HIGH + 4) * unit();
   const top = scroller.scrollTop + to.getBoundingClientRect().top - at - lid;
   scroller.scrollTo({ top: Math.max(0, top), behavior: scrolling() });
-}
-function pdfChip(a) {
-  if (a.type !== "application/pdf") return null;
-  return h("span", { class: "p99-chip", "data-pages": a.pages || null, text: a.pages ? say("pdf_pages", { count: a.pages }, a.pages) : say("pdf") });
-}
-const FILE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M5.5 2.8H11.6L15.5 6.7V15.6A1.6 1.6 0 0 1 13.9 17.2H6.1A1.6 1.6 0 0 1 4.5 15.6V3.8A1 1 0 0 1 5.5 2.8ZM11.4 2.8V7H15.5M7.4 10.4H12.6M7.4 13.4H12.6"/></svg>';
-function fileFace() {
-  const e = h("span", { class: "p99-file-i", "aria-hidden": "true" });
-  e.innerHTML = FILE;
-  return e;
-}
-function fileList(list, tiles) {
-  return h("ul", { class: "p99-files" + (tiles ? " p99-tiles" : "") }, list.map((a) => h("li", { "data-of": /^(image|video|audio)\//.test(a.type || "") ? a.type.split("/")[0] : "file" },
-    media(a) || fileFace(),
-    pdfChip(a),
-    h("a", { href: "#", onclick: download(a), text: a.name || "file" }), " ", h("small", { text: size(a.bytes || 0) }),
-    a.view ? h("button", { type: "button", class: "p99-look", onclick: seal(a), text: say("view") }) : null)));
 }
 function pageUrl(path, host) {
   if (typeof path !== "string" || !/^\/(?![\/\\])/.test(path) || /[\\\s\u0000-\u001f\u007f]/.test(path)) return null;
@@ -2765,16 +2804,18 @@ function mentionPick(form, i) {
   box.addEventListener("blur", () => setTimeout(() => { if (root.activeElement !== box) shut(); }, 150));
 }
 function pendingFace(f) {
-  if (!/^image\//.test(f.file.type || "")) return fileFace();
+  if (/^video\//.test(f.file.type || "")) return slab(PLAY);
+  if (!/^image\//.test(f.file.type || "")) return fileFace(f.file.name);
   if (!f.face) {
-    f.face = h("canvas", { class: "p99-mini", width: 1, height: 1, "aria-hidden": "true" });
+    f.face = h("span", { class: "p99-tile-pic" }, h("canvas", { width: 1, height: 1, "aria-hidden": "true" }));
+    const c = f.face.firstChild;
     createImageBitmap(f.file).then((bmp) => {
       const k = Math.min(1, MINI / Math.min(bmp.width, bmp.height));
-      f.face.width = Math.max(1, Math.round(bmp.width * k));
-      f.face.height = Math.max(1, Math.round(bmp.height * k));
-      f.face.getContext("2d").drawImage(bmp, 0, 0, f.face.width, f.face.height);
+      c.width = Math.max(1, Math.round(bmp.width * k));
+      c.height = Math.max(1, Math.round(bmp.height * k));
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
       bmp.close();
-    }).catch(() => f.face.replaceWith(f.face = fileFace()));
+    }).catch(() => f.face.replaceWith(f.face = fileFace(f.file.name)));
   }
   return f.face;
 }
@@ -2782,8 +2823,9 @@ function takeFiles(form, target, input, list, count, after) {
   const ul = form.querySelector(".p99-file-list");
   const paint = () => {
     clear(ul);
-    list.forEach((f, i) => ul.append(h("li", null, ul.closest(".p99-comment-form") ? pendingFace(f) : null, h("span", { text: f.file.name || "file" }), h("small", { text: size(f.file.size) }),
-      h("button", { type: "button", class: "p99-remove", text: say("remove"), onclick: () => { list.splice(i, 1); paint(); } }))));
+    list.forEach((f, i) => ul.append(h("li", { title: f.file.name || "file" }, h("span", { class: "p99-tile" }, tileKids(f.file.name || "file", pendingFace(f), size(f.file.size))),
+      h("button", { type: "button", class: "p99-remove", "aria-label": say("remove") + ": " + (f.file.name || "file"), title: say("remove"), text: "×", onclick: () => { list.splice(i, 1); paint(); } }))));
+    nameTiles(ul);
     if (after) after();
   };
   const add = (files) => {
@@ -2811,7 +2853,7 @@ function commentForm(i, t) {
   const input = h("input", { type: "file", name: "files", multiple: true });
   const form = h("form", { class: "p99-comment-form", novalidate: true },
     gate(t),
-    h("ul", { class: "p99-file-list" }),
+    tileList("p99-file-list"),
     h("div", { class: "p99-compose" },
       toolLabel("p99-clip", CLIP, input, say("comment_files")),
       h("label", { class: "p99-field" }, h("span", { class: "p99-sr", text: say("comment_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "1", placeholder: say("comment_hint") }), "comment")),
@@ -3275,7 +3317,7 @@ function newForm(d, was) {
       h("label", { "data-kind": k }, h("input", { type: "radio", name: "kind", value: k, checked: was.kind ? k === was.kind : i === 0 }), drawn("kind-" + k, 16), h("span", { text: say("kind_" + k) })))),
     h("label", { class: "p99-field" }, h("span", { text: say("new_title_label") }), h("input", { name: "title", value: was.title || "", maxlength: "400", required: true, autocomplete: "off", placeholder: say("new_title_hint") })),
     h("label", { class: "p99-field" }, h("span", { text: say("new_body_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "5", text: was.body || "", placeholder: say("new_body_hint") }), "send")),
-    h("section", { class: "p99-attach", "aria-label": say("new_files") }, drop, h("ul", { class: "p99-file-list" })),
+    h("section", { class: "p99-attach", "aria-label": say("new_files") }, drop, tileList("p99-file-list")),
     statusLine(),
     h("div", { class: "p99-actions" }, h("button", { type: "button", text: say("cancel"), onclick: () => close() }), h("button", { type: "submit", text: say("send") })));
   form.querySelector(".p99-kinds").before(projectPick(form, was.project));

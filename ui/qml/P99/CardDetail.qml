@@ -727,86 +727,25 @@ Rectangle {
                 Btn { look: "ghost"; face: Theme.controlLarge; text: "Cancel"; onClicked: Nav.stopEditing(); Tag { name: "edit:cancel" } }
             }
 
-            Flow {
-                visible: Backend.attachments.count > 0 || detail.card !== null
+            Column {
+                visible: detail.card !== null && (detail.writable || Backend.attachments.count > 0)
                 width: parent.width
                 spacing: Theme.gap
-                Repeater {
-                    model: Backend.attachments
-                    Rectangle {
-                        id: fileRow
-                        required property var model
-                        readonly property real half: (content.width - Theme.gap) / 2
-                        width: Theme.span(180) > half && half >= Theme.span(140) ? half : Math.min(content.width, Theme.span(180))
-                        height: Theme.fit(64)
-                        Busy { id: fetch; busy: Backend.fetching(fileRow.model.id) }
-                        property bool near: false
-                        function look() {
-                            if (near || !model.image)
-                                return
-                            const y = mapToItem(scroller, 0, 0).y
-                            near = y <= scroller.height * 1.5 && y + height >= -scroller.height / 2
-                        }
-                        function ask() {
-                            if (near && !model.url.length)
-                                Backend.wantFile(model.id)
-                        }
-                        onNearChanged: ask()
-                        Component.onCompleted: Qt.callLater(look)
-                        Connections {
-                            target: fileRow.near ? null : scroller
-                            function onLookedChanged() { fileRow.look() }
-                        }
-                        radius: Theme.radius
-                        readonly property bool pickedNow: Nav.picking === JSON.stringify({ kind: "file", id: model.id })
-                        color: fileHover.hovered ? Theme.raised : Theme.ground
-                        border.width: pickedNow ? 2 : 1
-                        border.color: pickedNow ? Theme.accent : Theme.hairline
-                        Rectangle {
-                            x: 10
-                            objectName: "file-thumb"
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: height
-                            height: parent.height - 20
-                            radius: 6
-                            clip: true
-                            color: model.image ? Theme.tint(Theme.accent, 0.14) : Theme.raised
-                            Icon { anchors.centerIn: parent; name: model.image ? "image" : "clip"; size: Theme.glyph(20); bg: parent.color; colour: Theme.soft; visible: !thumb.visible }
-                            Image {
-                                id: thumb
-                                anchors.fill: parent
-                                visible: model.image && model.url.length > 0 && status === Image.Ready
-                                source: model.image ? model.url : ""
-                                sourceSize: Qt.size(parent.width * 2, parent.width * 2)
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                            }
-                        }
-                        Column {
-                            x: parent.height
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - x - 8
-                            Item {
-                                width: parent.width
-                                implicitHeight: fileName.implicitHeight
-                                Words { id: fileName; width: parent.width; text: model.name; strong: true; size: Theme.small + 1; opacity: fetch.showing ? 0 : 1 }
-                                Shimmer { objectName: "file-busy"; visible: fetch.showing; width: parent.width; height: parent.height; text: model.name; size: fileName.size; strong: true; colour: fileName.color; low: 0.45; period: fetch.period; offset: 0 }
-                            }
-                            Words { text: model.bytes > 0 ? Backend.sizeSaid(model.bytes) : "Sending…"; size: Theme.small; tone: "faint" }
-                        }
-                        HoverHandler { id: fileHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: if (!fetch.waiting) Backend.openAttachment(model.id) }
-                        Tag { name: "file:" + model.name }
-                    }
-                }
-                Btn {
-                    visible: detail.writable
-                    look: "plain"
-                    glyph: "paperclip"
-                    text: "Attach"
+                FilesHead {
+                    width: parent.width
+                    count: Backend.attachments.count
+                    writable: detail.writable
+                    known: detail.card !== null && detail.card.read
                     busy: detail.card !== null && Backend.uploading(detail.card.key)
-                    onClicked: Nav.sheet = "attach"
-                    Tag { name: "detail:attach" }
+                    tag: "detail:attach"
+                    onAttached: Nav.sheet = "attach"
+                }
+                FilePreviews {
+                    objectName: "card-files"
+                    width: parent.width
+                    small: false
+                    view: scroller
+                    files: Backend.attachments
                 }
             }
 
@@ -1093,7 +1032,7 @@ Rectangle {
             anchors.top: replyHead.bottom
             anchors.topMargin: reply.step
             width: replyHead.width
-            height: Nav.replyFiles.length > 0 ? Math.min(tray.height + Theme.gap, Theme.filePreview * 2 + Theme.gap * 3) + Theme.gap : 0
+            height: Nav.replyFiles.length > 0 ? Math.min(tray.height + Theme.gap, Theme.fit(140)) + Theme.gap : 0
             clip: true
             visible: height > 0
             Behavior on height { enabled: Theme.normal > 0; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }

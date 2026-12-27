@@ -56,7 +56,7 @@ Rectangle {
             error = "A due day looks like 2026-12-24."
             return
         }
-        Backend.newCard({ space: chosen.space, project: chosen.name, kind: kind, title: Nav.newTitle.trim(), body: details.text, assignee: assignee, due: due.text.trim(), files: files.map(f => String(f).replace(/^file:\/\//, "")) }, r => {
+        Backend.newCard({ space: chosen.space, project: chosen.name, kind: kind, title: Nav.newTitle.trim(), body: details.text, assignee: assignee, due: due.text.trim(), files: files.map(f => f.path) }, r => {
             Nav.composing = false
             if (r.space === Backend.space) {
                 Nav.lane = 0
@@ -170,11 +170,21 @@ Rectangle {
                 Field { id: due; Layout.fillWidth: true; placeholderText: "YYYY-MM-DD"; inputMethodHints: Qt.ImhDate; Tag { name: "new:due" } }
             }
 
-            Row {
-                Layout.topMargin: 6
-                spacing: Theme.gap
-                Btn { look: "plain"; glyph: "paperclip"; text: "Attach files"; onClicked: picker.open() }
-                Words { text: form.files.length ? form.files.length + (form.files.length === 1 ? " file" : " files") : ""; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
+            FilesHead {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.gapMedium
+                count: form.files.length
+                writable: true
+                tag: "new:attach"
+                onAttached: picker.open()
+            }
+            FilePreviews {
+                objectName: "new-files"
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                pending: true
+                files: form.files
+                onRemoved: file => form.files = form.files.filter(f => f.id !== file.id)
             }
 
             Words { visible: form.error.length > 0; text: form.error; tone: "bad"; Layout.fillWidth: true; wrapMode: Text.WordWrap }
@@ -183,7 +193,7 @@ Rectangle {
 
     FilePicker {
         id: picker
-        onAccepted: form.files = selectedFiles
+        onAccepted: form.files = Nav.withFiles(form.files, selectedFiles)
     }
 
     Item {

@@ -134,14 +134,16 @@ QtObject {
         editing = Drafts.get("editing:" + ref, false)
     }
 
-    function addReplyFiles(urls) {
+    function withFiles(had, urls) {
         const names = []
-        const more = Backend.localFiles(urls).filter(path => !replyFiles.some(f => f.path === path) && names.indexOf(path) < 0 && names.push(path)).map(path => {
+        const more = Backend.localFiles(urls).filter(path => !had.some(f => f.path === path) && names.indexOf(path) < 0 && names.push(path)).map(path => {
             const name = String(path).split(/[\\/]/).pop()
             return { id: -(++fileSeq), path: path, url: Backend.fileUrl(path), name: name, bytes: 0, image: /\.(png|jpe?g|gif|webp|bmp|heic|avif)$/i.test(name), video: /\.(mp4|webm|mov|m4v|mkv)$/i.test(name) }
         })
-        replyFiles = replyFiles.concat(more)
+        return had.concat(more)
     }
+
+    function addReplyFiles(urls) { replyFiles = withFiles(replyFiles, urls) }
 
     function dropReplyFile(id) {
         replyFiles = replyFiles.filter(f => f.id !== id)

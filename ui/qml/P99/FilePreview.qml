@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Controls.Basic
 import P99
 
@@ -8,23 +9,23 @@ Item {
     property var beside: []
     property Item view: null
     property bool pending: false
-    property real most: 200
     property bool near: false
     readonly property bool framed: !!file.image || !!file.video
-    readonly property int side: Theme.filePreview
     readonly property string source: !file.image ? "" : pending ? file.url : Backend.fileShown[file.id] || ""
-    readonly property bool failed: !pending && !!file.image && (!!Backend.fileFailed[file.id] || picture.broken)
-    readonly property bool boxed: framed && !failed
+    readonly property bool failed: !pending && !!file.image && (!!Backend.fileFailed[file.id] || face.status === Image.Error)
+    readonly property bool pictured: !!file.image && !failed && face.status === Image.Ready
     readonly property bool pickedNow: !pending && Nav.picking === JSON.stringify({ kind: "file", id: file.id })
-    readonly property string sized: file.bytes > 0 ? Backend.sizeSaid(file.bytes) : ""
-    readonly property real edge: Math.round((height - glyph.height) / 2)
+    readonly property string sized: failed ? "Try again" : file.bytes > 0 ? Backend.sizeSaid(file.bytes) : pending ? "" : "Sending…"
+    readonly property string ending: (/\.([a-z0-9]{1,4})$/i.exec(file.name || "") || ["", ""])[1].toUpperCase()
+    property int picture: Theme.filePicture
+    readonly property int pad: 4
+    readonly property int broad: Math.min(width - pad * 2, picture)
     signal removed()
 
     objectName: "file-preview"
-    height: framed ? side : Theme.control
-    width: boxed ? side : Math.min(most, Math.ceil(edge + glyph.width + 6 + words.implicitWidth + (bulk.visible ? 6 + bulk.implicitWidth : 0) + edge + (pending ? cut.width : 0)))
+    height: bulk.y + (bulk.visible ? bulk.height : 0) + pad + 2
     Accessible.role: Accessible.Button
-    Accessible.name: (failed ? "Try again: " : file.video ? "Video: " : "") + (file.name || "") + (boxed || !sized.length ? "" : ", " + sized)
+    Accessible.name: (failed ? "Try again: " : file.video ? "Video: " : "") + (file.name || "") + (file.bytes > 0 ? ", " + Backend.sizeSaid(file.bytes) : "")
     Accessible.onPressAction: preview.press()
     activeFocusOnTab: !pending
     Keys.onReturnPressed: press()
@@ -55,6 +56,28 @@ Item {
             Backend.wantFile(file.id)
     }
 
+    function folded(name, room) {
+        if (room <= 0 || ruler.advanceWidth(name) <= room)
+            return name
+        const all = Array.from(name)
+        let most = 1
+        for (let low = 2, high = all.length; low <= high;) {
+            const at = (low + high) >> 1
+            if (ruler.advanceWidth(all.slice(0, at).join("")) <= room) {
+                most = at
+                low = at + 1
+            } else
+                high = at - 1
+        }
+        let cut = most
+        for (let n = most; n > most / 2; --n)
+            if (/[\s_-]/.test(all[n - 1])) {
+                cut = n
+                break
+            }
+        return all.slice(0, cut).join("") + "\n" + ruler.elidedText(all.slice(cut).join(""), Qt.ElideMiddle, room)
+    }
+
     onNearChanged: ask()
     onFailedChanged: ask()
     Component.onCompleted: Qt.callLater(look)
@@ -65,106 +88,162 @@ Item {
         function onLookedChanged() { preview.look() }
     }
 
+    Busy { id: fetch; mark: preview; busy: !preview.pending && !!preview.file.id && Backend.fetching(preview.file.id) }
+    FontMetrics { id: ruler; font: words.font }
+
     Rectangle {
         id: ground
+        objectName: "file-preview-ground"
         anchors.fill: parent
-        radius: Theme.corner(Theme.radiusChip, height)
-        color: over.hovered && !preview.pending ? Theme.lifted : Theme.raised
-        border.width: preview.boxed ? 0 : 1
-        border.color: Theme.hairline
+        radius: Theme.radiusControl
+        color: preview.pending ? "transparent" : tap.pressed ? Theme.lifted : over.hovered || preview.activeFocus ? Theme.raised : Theme.tint(Theme.raised, 0)
+        Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+        Rectangle {
+            visible: preview.pickedNow
+            anchors.fill: parent
+            radius: parent.radius
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.accent
+        }
+        FocusRing { shown: preview.activeFocus; gap: 0 }
     }
 
-    Icon {
-        id: glyph
-        objectName: "file-preview-glyph"
-        visible: !preview.file.video && !(preview.boxed && picture.ready)
-        x: preview.boxed ? (parent.width - width) / 2 : preview.edge
-        anchors.verticalCenter: parent.verticalCenter
-        name: preview.failed ? "refresh" : preview.file.image ? "image" : "clip"
-        size: Theme.glyph(preview.boxed ? 18 : 14)
-        bg: ground.color
-        colour: Theme.faint
-    }
+    Item {
+        id: stand
+        objectName: "file-preview-stand"
+        x: Math.round((preview.width - width) / 2)
+        y: preview.pad + 2
+        width: preview.broad
+        height: Math.round(width * 0.86)
 
-    Picture {
-        id: picture
-        anchors.fill: parent
-        faceName: "file-preview-picture"
-        visible: preview.boxed && !!preview.file.image
-        source: visible && (preview.near || preview.pending || preview.source.length) ? preview.source : ""
-        size: preview.side
-        corner: ground.radius
-        opacity: ready ? 1 : 0
-        Behavior on opacity { enabled: Theme.normal > 0; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
-    }
+        Rectangle {
+            id: slab
+            objectName: "file-preview-slab"
+            visible: preview.framed && !preview.pictured
+            anchors.centerIn: parent
+            width: Math.min(parent.width, Math.round(parent.height * 1.1))
+            height: Math.round(width * 0.7)
+            radius: Theme.radiusSmall
+            color: ground.color.a > 0.5 ? Theme.panel : Theme.raised
+            border.width: 1
+            border.color: Theme.hairline
+            Icon {
+                objectName: "file-preview-glyph"
+                anchors.centerIn: parent
+                name: preview.failed ? "refresh" : preview.file.video ? "play" : "image"
+                size: Math.round(slab.height * 0.42)
+                bg: slab.color
+                colour: Theme.faint
+            }
+        }
 
-    Icon {
-        objectName: "file-preview-play"
-        visible: !!preview.file.video
-        anchors.centerIn: parent
-        name: "play"
-        size: Theme.glyph(20)
-        colour: Theme.soft
+        Shape {
+            id: page
+            objectName: "file-preview-page"
+            visible: !preview.framed
+            readonly property real fold: Math.round(width * 0.3)
+            anchors.centerIn: parent
+            height: Math.round(parent.height * 0.88)
+            width: Math.round(height * 0.77)
+            preferredRendererType: Shape.CurveRenderer
+            layer.enabled: visible && GraphicsInfo.api === GraphicsInfo.Software
+            ShapePath {
+                fillColor: Theme.dark ? Theme.lifted : Theme.panel
+                strokeColor: Theme.tint(Theme.edge, 0.7)
+                strokeWidth: 1
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: "M4.5 0.5H" + (page.width - page.fold) + "L" + (page.width - 0.5) + " " + page.fold + "V" + (page.height - 4.5) + "A4 4 0 0 1 " + (page.width - 4.5) + " " + (page.height - 0.5) + "H4.5A4 4 0 0 1 0.5 " + (page.height - 4.5) + "V4.5A4 4 0 0 1 4.5 0.5Z" }
+            }
+            ShapePath {
+                fillColor: Theme.hairline
+                strokeColor: Theme.tint(Theme.edge, 0.7)
+                strokeWidth: 1
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: "M" + (page.width - page.fold) + " 0.5V" + (page.fold - 3) + "A3 3 0 0 0 " + (page.width - page.fold + 3) + " " + page.fold + "H" + (page.width - 0.5) + "Z" }
+            }
+            Words {
+                objectName: "file-preview-ending"
+                visible: text.length > 0
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round(page.height * 0.62 - height / 2)
+                text: preview.ending
+                strong: true
+                size: Math.max(8, Math.round(page.width * 0.25))
+                tone: "soft"
+            }
+        }
+
+        Image {
+            id: face
+            objectName: "file-preview-picture"
+            readonly property real ratio: Screen.devicePixelRatio || 1
+            readonly property int fine: Math.ceil(Math.ceil(stand.width / 64) * 64 * ratio)
+            visible: preview.pictured
+            anchors.fill: parent
+            scale: paintedWidth > 0 ? Math.min(1, implicitWidth / ratio / paintedWidth) : 1
+            source: preview.near || preview.pending || preview.source.length ? preview.source : ""
+            sourceSize: Qt.size(fine, fine)
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            smooth: true
+            opacity: preview.pictured ? 1 : 0
+            Behavior on opacity { enabled: Theme.normal > 0; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.round(face.paintedWidth)
+                height: Math.round(face.paintedHeight)
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.tint(Theme.edge, 0.35)
+            }
+        }
     }
 
     Words {
         id: words
         objectName: "file-preview-name"
-        visible: !preview.boxed
-        x: glyph.x + glyph.width + 6
-        width: Math.max(0, preview.width - x - preview.edge - (bulk.visible ? bulk.implicitWidth + 6 : 0) - (preview.pending ? cut.width : 0))
-        anchors.verticalCenter: parent.verticalCenter
-        text: preview.file.name || ""
-        elide: Text.ElideMiddle
-        size: Theme.small + 1
-        tone: "soft"
+        x: preview.pad
+        y: stand.y + stand.height + 5
+        width: preview.width - preview.pad * 2
+        horizontalAlignment: Text.AlignHCenter
+        text: preview.folded(preview.file.name || "", width)
+        maximumLineCount: 2
+        elide: Text.ElideNone
+        size: Theme.sp(Theme.phone ? 10 : 11)
+        lineHeight: 1.05
+        opacity: fetch.showing ? fetch.breath : 1
     }
     Words {
         id: bulk
         objectName: "file-preview-size"
-        visible: !preview.boxed && !preview.failed && preview.sized.length > 0
-        x: words.x + words.width + 6
-        anchors.verticalCenter: parent.verticalCenter
+        visible: text.length > 0
+        x: preview.pad
+        y: words.y + words.height + 1
+        width: words.width
+        horizontalAlignment: Text.AlignHCenter
         text: preview.sized
-        size: Theme.small
-        tone: "faint"
+        size: Theme.sp(Theme.phone ? 9 : 10)
+        tone: preview.failed ? "accent" : "faint"
         numbers: true
     }
 
-    Rectangle {
-        visible: picture.visible && picture.ready
-        anchors.fill: parent
-        radius: ground.radius
-        color: "transparent"
-        border.width: 1
-        border.color: Theme.hairline
-    }
-    Rectangle {
-        visible: preview.pickedNow
-        anchors.fill: parent
-        radius: ground.radius
-        color: "transparent"
-        border.width: 2
-        border.color: Theme.accent
-    }
-    FocusRing { around: ground; shown: preview.activeFocus }
-
-    HoverHandler { id: over; cursorShape: preview.pending ? Qt.ArrowCursor : Qt.PointingHandCursor }
-    ToolTip.visible: over.hovered && !Theme.touch && preview.boxed
+    HoverHandler { id: over; enabled: !preview.pending; cursorShape: Qt.PointingHandCursor }
+    ToolTip.visible: over.hovered && !Theme.touch
     ToolTip.delay: 400
     ToolTip.text: preview.file.name || ""
-    TapHandler { enabled: !preview.pending; margin: Theme.touch ? Math.min(3, Math.max(0, (Theme.hit - preview.height) / 2)) : 0; onTapped: preview.press() }
+    TapHandler { id: tap; enabled: !preview.pending; onTapped: preview.press() }
 
     AbstractButton {
         id: cut
         objectName: "file-preview-cut"
         visible: preview.pending
-        readonly property real dot: Theme.glyph(18)
+        readonly property real dot: Theme.glyph(20)
         padding: 0
-        width: preview.boxed ? Math.min(preview.width, Math.max(dot, Theme.reach(dot) / 2 + dot / 2)) : Math.max(dot, Theme.reach(dot) - 12)
-        height: preview.boxed ? width : parent.height
-        x: preview.width - width + (preview.boxed ? dot / 3 : 0)
-        y: preview.boxed ? -dot / 3 : 0
+        width: Theme.reach(dot)
+        height: width
+        x: preview.width - (width + dot) / 2
+        y: -(height - dot) / 2
         focusPolicy: Qt.TabFocus
         hoverEnabled: true
         Accessible.name: "Take out " + (preview.file.name || "")
@@ -172,13 +251,12 @@ Item {
         background: Item {
             Rectangle {
                 objectName: "circle"
-                x: preview.boxed ? parent.width - width : (parent.width - width) / 2
-                y: preview.boxed ? 0 : (parent.height - height) / 2
+                anchors.centerIn: parent
                 width: cut.dot
                 height: width
                 radius: width / 2
                 color: cut.hovered || cut.down ? Theme.lifted : Theme.panel
-                border.width: preview.boxed ? 1 : 0
+                border.width: 1
                 border.color: Theme.hairline
                 Icon { anchors.centerIn: parent; name: "close"; size: Theme.glyph(11); colour: Theme.soft }
                 FocusRing { shown: cut.visualFocus; gap: 0 }
