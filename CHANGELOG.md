@@ -7,18 +7,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Pictures move with your finger, one to one, with the next one coming in beside it. Let go past a third, or with a flick, and it glides on.
 - A strip of all the card's files sits under the picture. Slide along it and the big picture follows; tap one to jump to it.
 - The arrows beside a picture now show on any picture, light ones too.
-- On a tablet, or a phone held sideways, the top bar shows the logo of every space, side by side. Press one to see only that space, press it again to see them all. The words "All spaces / Board" are gone.
-- With a project chosen, the row of people and the filter show only the people who can open that project. A filter on anyone else is cleared, so it can't leave the board empty.
-- A card is offered only to people who can open its project, in Assign, in a new card and after an @.
 
 ## iOS 1.0.47
 
 - Pictures move with your finger, one to one, with the next one coming in beside it. Let go past a third, or with a flick, and it glides on.
 - A strip of all the card's files sits under the picture. Slide along it and the big picture follows; tap one to jump to it.
 - The arrows beside a picture now show on any picture, light ones too.
-- On a tablet, or a phone held sideways, the top bar shows the logo of every space, side by side. Press one to see only that space, press it again to see them all. The words "All spaces / Board" are gone.
-- With a project chosen, the row of people and the filter show only the people who can open that project. A filter on anyone else is cleared, so it can't leave the board empty.
-- A card is offered only to people who can open its project, in Assign, in a new card and after an @.
 
 ## Web 1.8.48
 
@@ -31,18 +25,12 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 - Pictures move with the held mouse or a touchpad swipe, one to one, with the next one coming in beside it. Let go past a third, or with a flick, and it glides on.
 - A strip of all the card's files sits under the picture. Slide along it and the big picture follows; click one to jump to it, or turn the wheel to step.
 - The arrows beside a picture now show on any picture, light ones too. Home and End go to the first and the last.
-- The top bar shows the logo of every space, side by side. Press one to see only that space, press it again to see them all. The words "All spaces / Board" are gone.
-- With a project chosen, the row of people and the filter show only the people who can open that project. A filter on anyone else is cleared, so it can't leave the board empty.
-- A card is offered only to people who can open its project, in Assign, in a new card and after an @.
 
 ## macOS 1.7.58
 
 - Pictures move with the held mouse or a touchpad swipe, one to one, with the next one coming in beside it. Let go past a third, or with a flick, and it glides on.
 - A strip of all the card's files sits under the picture. Slide along it and the big picture follows; click one to jump to it, or turn the wheel to step.
 - The arrows beside a picture now show on any picture, light ones too. Home and End go to the first and the last.
-- The top bar shows the logo of every space, side by side. Press one to see only that space, press it again to see them all. The words "All spaces / Board" are gone.
-- With a project chosen, the row of people and the filter show only the people who can open that project. A filter on anyone else is cleared, so it can't leave the board empty.
-- A card is offered only to people who can open its project, in Assign, in a new card and after an @.
 
 ## Web 1.8.47
 
