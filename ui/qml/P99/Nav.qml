@@ -9,6 +9,8 @@ QtObject {
     property string viewWas: "board"
     property bool retreating: false
     property var cards: []
+    property var next: null
+    property bool slides: false
     property var menu: null
     property real cardAt: 0
     onViewChanged: {
@@ -207,13 +209,31 @@ QtObject {
             space = key.slice(0, key.indexOf("/"))
             key = key.slice(key.indexOf("/") + 1)
         }
+        space = space || Backend.space
+        if (slides && openKey.length && (openKey !== key || Backend.openSpace !== space)) {
+            sheet = ""
+            picking = ""
+            next = { key: key, space: space }
+            return
+        }
+        show(space, key)
+    }
+
+    function show(space, key) {
+        next = null
         sheet = ""
         picking = ""
         cards = []
-        Backend.openCard(space || Backend.space, key)
+        Backend.openCard(space, key)
+    }
+
+    function arrive() {
+        if (next)
+            show(next.space, next.key)
     }
 
     function deeper(run) {
+        next = null
         const from = openKey.length ? { key: openKey, space: Backend.openSpace, at: cardScroll() } : null
         const kept = cards
         const done = run()
@@ -268,6 +288,7 @@ QtObject {
     }
 
     function close() {
+        next = null
         sheet = ""
         editing = false
         Backend.closeCard()

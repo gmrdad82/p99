@@ -2,6 +2,14 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.51
+
+- A click anywhere outside an open card closes it, and what was typed in it is kept. A click on another card slides the open one out to the right, and then the new one slides in.
+
+## macOS 1.7.51
+
+- A click anywhere outside an open card closes it, and what was typed in it is kept. A click on another card slides the open one out to the right, and then the new one slides in.
+
 ## Linux 1.7.50
 
 - What the app says while it sends, reads or is offline floats as a small pill at the top and nothing under it moves. A change that goes out at once is sent without a word, and the pill leaves by itself; a press opens the whole message.

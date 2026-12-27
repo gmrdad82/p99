@@ -614,6 +614,7 @@ FocusScope {
 
         readonly property real room: width / Math.max(1, Theme.textScale)
 
+        Binding { target: Nav; property: "slides"; value: root.wide && !Theme.still && drawer.visible && !Nav.touring }
         Binding { target: Nav; property: "cls"; value: root.room >= 1200 ? "wide" : root.room >= 700 ? "medium" : "narrow" }
         Binding { target: Theme; property: "pixelRatio"; value: Screen.devicePixelRatio }
         Binding { target: Theme; property: "phone"; value: Theme.touch && Math.min(root.width, root.height) < 600 }
@@ -730,6 +731,22 @@ FocusScope {
         }
         readonly property bool wide: Nav.cls === "wide"
         readonly property bool cardOpen: Nav.openKey.length > 0
+        property double openedAt: 0
+        onCardOpenChanged: openedAt = Date.now()
+
+        function layered() {
+            return keys.layered()
+        }
+
+        function tappedOutside() {
+            if (Backend.picked.length || Date.now() - openedAt < Application.styleHints.mouseDoubleClickInterval)
+                return
+            const was = Backend.openSpace + "/" + Nav.openKey
+            Qt.callLater(() => {
+                if (Nav.openKey.length && !Nav.next && Backend.openSpace + "/" + Nav.openKey === was && !keys.layered())
+                    Nav.close()
+            })
+        }
 
         Item {
             id: frame
@@ -836,6 +853,27 @@ FocusScope {
         }
 
         Item {
+            objectName: "drawer:outside"
+            anchors.fill: parent
+            visible: root.wide && root.cardOpen && !Nav.touring
+            PointHandler {
+                property bool covered: false
+                property bool moved: false
+                property int held: 0
+                acceptedButtons: Qt.LeftButton
+                onPointChanged: if (active && Math.hypot(point.position.x - point.pressPosition.x, point.position.y - point.pressPosition.y) > Application.styleHints.startDragDistance) moved = true
+                onActiveChanged: {
+                    if (active) {
+                        covered = root.layered()
+                        held = point.modifiers
+                        moved = false
+                    } else if (!moved && !covered && held === Qt.NoModifier)
+                        root.tappedOutside()
+                }
+            }
+        }
+
+        Item {
             id: drawer
             objectName: "drawer"
             readonly property real drawerWidth: root.narrow ? root.width : Nav.cls === "medium" ? Math.max(440, Math.min(720, root.width * 0.6)) : Math.max(Theme.drawerWidth, Math.min(720, Math.round(root.width * 0.32)))
@@ -844,8 +882,9 @@ FocusScope {
             width: drawerWidth + (root.narrow ? 0 : Nav.safeRight)
             y: topEdge
             height: root.height - topEdge
-            x: root.cardOpen ? root.width - width : root.width + 24
+            x: root.cardOpen && !Nav.next ? root.width - width : root.width + 24
             visible: x < root.width
+            onVisibleChanged: if (!visible && Nav.next) Qt.callLater(Nav.arrive)
             Behavior on x { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
 
             MouseArea { anchors.fill: parent; z: -1; objectName: "drawer:floor" }

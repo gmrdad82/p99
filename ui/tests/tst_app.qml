@@ -142,6 +142,62 @@ Item {
                 fuzzyCompare(drawer.width, Math.max(440, Math.min(720, d.w * 0.6)), 1)
         }
 
+        function test_a_click_outside_closes_the_card_and_keeps_a_half_written_comment() {
+            const app = make([], 1600, 900)
+            Nav.open("BUG-12", "juniper")
+            settled(app)
+            Nav.replyText = "half a thought"
+            wait(Application.styleHints.mouseDoubleClickInterval + 50)
+            const lane = Nav.pick(laneName(0))
+            const list = findChild(app, "drawer")
+            mouseClick(list, 40, 200)
+            wait(50)
+            compare(Nav.openKey, "BUG-12", "a click inside keeps it")
+            mouseClick(lane, lane.width / 2, lane.height - 6)
+            tryCompare(Nav, "openKey", "")
+            Nav.open("BUG-12", "juniper")
+            compare(Nav.replyText, "half a thought")
+            settled(app)
+            Nav.editing = true
+            wait(Application.styleHints.mouseDoubleClickInterval + 50)
+            mouseClick(lane, lane.width / 2, lane.height - 6)
+            wait(50)
+            compare(Nav.openKey, "BUG-12", "what is being edited stays")
+            Nav.editing = false
+            mousePress(lane, lane.width / 2, lane.height - 6)
+            mouseMove(lane, lane.width / 2 + 60, lane.height - 6)
+            mouseMove(lane, lane.width / 2 + 120, lane.height - 6)
+            mouseRelease(lane, lane.width / 2 + 120, lane.height - 6)
+            wait(50)
+            compare(Nav.openKey, "BUG-12", "a drag is no click")
+            Nav.replyText = ""
+        }
+
+        function test_another_card_waits_until_the_open_one_has_slid_out() {
+            const app = make([], 1600, 900)
+            Nav.open("BUG-12", "juniper")
+            const drawer = settled(app)
+            Theme.still = false
+            wait(Application.styleHints.mouseDoubleClickInterval + 50)
+            const tile = Nav.pick("tile:BUG-31")
+            verify(tile)
+            const key = tile.cardKey
+            const seen = []
+            const note = () => seen.push([Math.round(drawer.x), Nav.openKey])
+            drawer.xChanged.connect(note)
+            mouseClick(tile, 142, 60)
+            compare(Nav.openKey, "BUG-12", "the content does not change in place")
+            tryCompare(Nav, "openKey", key, 3000)
+            settled(app)
+            drawer.xChanged.disconnect(note)
+            compare(Nav.openKey, key)
+            const out = seen.filter(s => s[1] === "BUG-12").map(s => s[0])
+            const back = seen.filter(s => s[1] === key).map(s => s[0])
+            verify(Math.max.apply(null, out) >= app.width, "it left to the right: " + out.join())
+            verify(back.length > 1 && back[0] > back[back.length - 1], "the new one came from there: " + back.join())
+            Theme.still = true
+        }
+
         function test_drawer_full_on_phone() {
             const app = make([], 393, 852)
             Nav.open("BUG-12", "juniper")
