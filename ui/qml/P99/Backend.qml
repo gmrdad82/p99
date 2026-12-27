@@ -2589,6 +2589,14 @@ QtObject {
         nextFiles()
     }
 
+    function wantFirst(ids) {
+        const now = ids.filter(id => !fileShown[id] && !fileFailed[id] && !fetching(id))
+        if (!now.length)
+            return
+        fileQueue = now.concat(fileQueue.filter(id => now.indexOf(id) < 0))
+        nextFiles()
+    }
+
     function retryFile(id) {
         fileFailed = Object.assign({}, fileFailed, { [id]: false })
         wantFile(id)

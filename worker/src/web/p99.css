@@ -711,14 +711,32 @@ a.p99-quote { cursor: pointer; transition: color var(--p99-motion-base) var(--p9
 .p99-body audio { width: 100%; }
 .p99-body img { cursor: zoom-in; }
 .p99-viewer { --p99-rise: 0px; position: fixed; inset: 0; z-index: 2147483646; display: grid; place-items: center; padding: var(--p99-space-lg); background: color-mix(in srgb, #000 82%, transparent); cursor: zoom-out; outline: none; animation: p99-in var(--p99-motion-base) var(--p99-ease-enter) both; }
-.p99-lens { display: block; padding: 0; overflow: hidden; cursor: default; touch-action: none; }
-.p99-lens img { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform var(--p99-motion-panel) var(--p99-ease-in-out); user-select: none; -webkit-user-drag: none; }
+.p99-lens { --foot: 0px; display: block; padding: 0; overflow: hidden; cursor: default; touch-action: none; background: color-mix(in srgb, #000 94%, transparent); }
+.p99-lens-row { position: absolute; inset: 0 0 var(--foot); overflow: hidden; }
+.p99-lens-said { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 calc(72*var(--u)); color: #fff; font: 500 calc(14*var(--u))/calc(20*var(--u)) var(--p99-font-text); text-align: center; overflow-wrap: anywhere; pointer-events: none; animation: p99-in var(--p99-motion-fast) 160ms var(--p99-ease-enter) both; }
+.p99-lens-go { position: absolute; top: calc((100% - var(--foot))/2 - 24px); left: 22px; z-index: 1; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1.5px solid rgb(255 255 255 / .55); border-radius: 50%; background: rgb(20 26 38 / .86); color: #fff; cursor: pointer; transition: opacity var(--p99-motion-fast) var(--p99-ease-in-out), background var(--p99-motion-fast) var(--p99-ease-in-out); }
+.p99-lens-go svg { width: 24px; height: 24px; }
+.p99-lens-go + .p99-lens-go { left: auto; right: 22px; }
+.p99-lens-go + .p99-lens-go svg { rotate: 180deg; }
+.p99-lens-go:focus-visible { outline: 2px solid var(--d-focus); outline-offset: 2px; }
+@media (hover: hover) { .p99-lens-go:hover { background: rgb(40 50 70 / .94); } }
+@media (max-width: 600px) { .p99-lens-go { left: 10px; } .p99-lens-go + .p99-lens-go { right: 10px; } }
+@media (pointer: coarse) { .p99-lens.is-moving .p99-lens-go { opacity: 0; pointer-events: none; } }
+.p99-lens-strip { position: absolute; inset: auto 0 0; height: calc(var(--foot) - 4px); overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; cursor: pointer; }
+.p99-lens-track { position: absolute; left: 0; top: 8px; height: var(--tall); }
+.p99-lens-track button { position: absolute; top: 0; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 5px; overflow: hidden; background: #262c38; color: #c8cbd2; cursor: inherit; }
+.p99-lens-track button :is(img, canvas) { position: static; display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.p99-lens-mini { position: absolute; inset: 0; display: grid; place-items: center; }
+.p99-lens-mini svg { width: 20px; height: 20px; }
+.p99-lens-track .is-in .p99-lens-mini:has([fill="none"]) { display: none; }
+.p99-lens-frame { position: absolute; left: 0; top: -5px; box-sizing: border-box; height: calc(100% + 10px); border: 2.5px solid #7db0ff; border-radius: 9px; pointer-events: none; }
+.p99-lens-row img { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform var(--p99-motion-panel) var(--p99-ease-in-out); user-select: none; -webkit-user-drag: none; }
 .p99-lens [hidden] { display: none; }
-.p99-lens-film { position: absolute; inset: calc(24*var(--u)); width: calc(100% - 48*var(--u)); height: calc(100% - 48*var(--u)); object-fit: contain; }
-.p99-lens.can-zoom img { cursor: zoom-in; }
-.p99-lens.is-zoomed img { cursor: grab; }
-.p99-lens.is-dragging img { cursor: grabbing; }
-.p99-lens.is-still img, .p99-lens.is-dragging img { transition: none; }
+.p99-lens-film { position: absolute; inset: calc(24*var(--u)) calc(24*var(--u)) auto; width: calc(100% - 48*var(--u)); height: calc(100% - 48*var(--u) - var(--foot)); object-fit: contain; }
+.p99-lens.can-zoom .p99-lens-row img { cursor: zoom-in; }
+.p99-lens.is-zoomed .p99-lens-row img { cursor: grab; }
+.p99-lens.is-dragging .p99-lens-row img { cursor: grabbing; }
+.p99-lens.is-still .p99-lens-row img, .p99-lens.is-dragging .p99-lens-row img { transition: none; }
 .p99-lens-bar { position: absolute; inset: 0 0 auto; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: calc(8*var(--u)); height: calc(24*var(--u)); padding: 0 calc(2*var(--u)) 0 calc(16*var(--u)); pointer-events: none; }
 .p99-lens-name { min-width: 0; padding: calc(2*var(--u)) calc(8*var(--u)); overflow: hidden; border-radius: var(--d-r-control); background: color-mix(in srgb, #000 62%, transparent); color: #fff; font: 500 calc(12*var(--u))/calc(16*var(--u)) var(--p99-font-text); white-space: nowrap; text-overflow: ellipsis; }
 .p99-lens-get { flex: none; height: calc(20*var(--u)); margin-left: auto; padding: 0 calc(8*var(--u)); border: 0; border-radius: var(--d-r-control); background: color-mix(in srgb, #000 62%, transparent); color: #fff; font: 500 calc(12*var(--u))/1 var(--p99-font-text); cursor: pointer; pointer-events: auto; }
