@@ -49,7 +49,7 @@ Item {
 
     function redraw() {
         on = false
-        Stage.soon(0)
+        Stage.soon(160)
     }
 
     onOwnChanged: if (on) place()
@@ -58,7 +58,7 @@ Item {
         if (!wanted)
             on = false
         else if (Stage.keeps)
-            Stage.soon(0)
+            Stage.soon(160)
     }
     onDensityChanged: redraw()
     onStretchChanged: redraw()

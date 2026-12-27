@@ -125,8 +125,8 @@ Item {
             compare(scroll.interactive, box.implicitHeight > scroll.height)
             Nav.replyText = long
             wait(20)
-            compare(scroll.parent.height, 160)
-            verify(scroll.clip && scroll.interactive && scroll.contentHeight > scroll.height)
+            tryCompare(scroll.parent, "height", 160)
+            tryVerify(() => scroll.clip && scroll.interactive && scroll.contentHeight > scroll.height)
             box.forceActiveFocus()
             box.cursorPosition = box.length
             wait(20)

@@ -51,7 +51,7 @@ QtObject {
             return
         pictures.add(picture)
         stale = true
-        soon(0)
+        soon(160)
     }
 
     function drop(picture) {
