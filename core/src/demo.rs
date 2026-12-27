@@ -345,6 +345,7 @@ pub struct Said {
     pub body: String,
     pub reactions: Vec<ReactionView>,
     pub files: Vec<i64>,
+    pub voice: Option<(i64, u64)>,
 }
 
 #[derive(Debug, Clone)]
@@ -500,6 +501,7 @@ impl State {
                             .map(|r| given(r, &sample.people))
                             .collect(),
                         files: Vec::new(),
+                        voice: None,
                     })
                     .collect();
                 next_id = comments.iter().map(|c| c.id + 1).fold(next_id, i64::max);
@@ -1247,6 +1249,9 @@ impl Demo {
                 .comments
                 .iter()
                 .map(|m| CommentView {
+                    voice: m
+                        .voice
+                        .map(|(file, ms)| crate::api::VoiceView::of(file, ms, &m.body)),
                     to: None,
                     id: m.id,
                     parent: m.parent,
@@ -1295,6 +1300,10 @@ impl Demo {
     }
 
     fn file(&self, name: &str) -> Option<PathBuf> {
+        let kept = PathBuf::from(name);
+        if kept.is_absolute() {
+            return kept.is_file().then_some(kept);
+        }
         let (name, bytes) = FILES.iter().find(|(n, _)| *n == name)?;
         self.written(name, bytes, "files")
     }
@@ -2031,6 +2040,7 @@ impl Demo {
                     body: note.to_owned(),
                     reactions: Vec::new(),
                     files: Vec::new(),
+                    voice: None,
                 };
                 state.cards[place].comments.push(said);
             }
@@ -2039,13 +2049,19 @@ impl Demo {
     }
 
     pub fn comment(&self, card: &CardRef, comment: &NewComment) -> Result<(), CoreError> {
-        let body = comment.body.trim();
+        let sound = comment.voice.as_deref().map(crate::voice::Sound::read);
+        let sound = sound.transpose().map_err(invalid)?;
+        let label = sound.as_ref().map(|s| crate::voice::label(s.ms));
+        let body = match comment.body.trim() {
+            "" => label.as_deref().unwrap_or_default(),
+            body => body,
+        };
         if body.is_empty() {
             return Err(invalid("a comment needs words"));
         }
         crate::wire::check_files(&comment.files).map_err(invalid)?;
         let stamp = self.clock.stamp();
-        self.write(card, |_, state, at| {
+        self.write(card, |demo, state, at| {
             if let Some(parent) = comment.parent
                 && !state.cards[at].comments.iter().any(|c| c.id == parent)
             {
@@ -2062,9 +2078,29 @@ impl Demo {
                 body: body.to_owned(),
                 reactions: Vec::new(),
                 files: Vec::new(),
+                voice: None,
             };
             state.cards[at].comments.push(said);
             keep_files(state, at, &comment.files, &stamp, Some(id));
+            if let Some(sound) = &sound {
+                state.next_id += 1;
+                let file = state.next_id;
+                let (name, _, bytes) = &sound.upload;
+                let kept = demo.written(&format!("{file}-{name}"), bytes, "voice");
+                state.cards[at].files.push(Kept {
+                    id: file,
+                    name: sound.upload.0.clone(),
+                    content_type: sound.upload.1.to_owned(),
+                    bytes: sound.upload.2.len() as i64,
+                    role: "file".into(),
+                    at: stamp.clone(),
+                    file: kept.map(|path| path.to_string_lossy().into_owned()),
+                    comment: Some(id),
+                });
+                if let Some(said) = state.cards[at].comments.last_mut() {
+                    said.voice = Some((file, sound.ms));
+                }
+            }
             Ok(())
         })
     }
@@ -2349,6 +2385,7 @@ impl Demo {
                 body,
                 reactions: Vec::new(),
                 files: Vec::new(),
+                voice: None,
             };
             state.cards[at].comments.push(said);
             state.waiting.retain(|w| {

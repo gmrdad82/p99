@@ -104,6 +104,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Mark note | under the meta rows | done |
 | Markdown, tables included | `MdView` | done |
 | Comments and changes, replies, reactions, mentions | | done |
+| A voice note: the microphone beside the paperclip records and stops, then play, discard or send; the arrow sends at once; five minutes at most; a player with its length in the discussion (`Voices.qml`, `VoiceRow.qml`, `VoicePlayer.qml`) | the comment box, the discussion | done |
 | Attachments: picker, viewer, Android `content://` | | done |
 | Links to commits and landings, add a link | | done |
 | Duplicate of, merge, delete with the typed key | … menu | done |

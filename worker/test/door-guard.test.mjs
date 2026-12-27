@@ -417,11 +417,11 @@ test("a restore brings back no space a person has declined since the backup", as
   assert.deepEqual((await w.store("/guard", "acme", {})).json.record.map((r) => [r.kind, r.what]), [["restored", "2026-12-04"]]);
 });
 
-test("the page may frame only a space's signed files, post no form, start no worker and use no camera, microphone or place", async () => {
+test("the page may frame only a space's signed files, post no form, start no worker and use no camera or place, and only its own microphone", async () => {
   const w = world();
   const page = await w.call("GET", "/");
   const csp = page.headers.get("content-security-policy");
   for (const rule of ["frame-src https://*/_p99/view/;", "form-action 'none'", "worker-src 'none'", "object-src 'none'", "base-uri 'none'", "default-src 'none'"]) assert.ok(csp.includes(rule), rule);
-  assert.match(page.headers.get("permissions-policy"), /camera=\(\).*geolocation=\(\).*microphone=\(\)/);
+  assert.match(page.headers.get("permissions-policy"), /camera=\(\).*geolocation=\(\).*microphone=\(self\)/);
   assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
 });

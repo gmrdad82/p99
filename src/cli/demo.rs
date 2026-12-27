@@ -244,6 +244,9 @@ impl Demo {
                     body: c.body.clone(),
                     created_at: c.at.clone(),
                     attachments: c.files.clone(),
+                    voice: c.voice.is_some(),
+                    voice_seconds: c.voice.map(|(_, ms)| (ms + 500) / 1000),
+                    voice_file: c.voice.map(|(file, _)| file),
                     parent_id: c.parent,
                     mentions: Vec::new(),
                     reactions: c
@@ -280,6 +283,12 @@ impl Demo {
                     content_type: f.content_type.clone(),
                     bytes: f.bytes,
                     comment_id: f.comment,
+                    voice_ms: card
+                        .comments
+                        .iter()
+                        .filter_map(|c| c.voice)
+                        .find(|(file, _)| *file == f.id)
+                        .map(|(_, ms)| ms),
                     created_at: f.at.clone(),
                     ..Attachment::default()
                 })
@@ -619,9 +628,10 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
             core.comment(
                 &card_ref(&space, &key),
                 &NewComment {
-                    body: super::text_arg(&a.text)?,
+                    body: super::text_arg(a.text.as_deref().unwrap_or_default())?,
                     files: a.attach.clone(),
                     parent: a.reply,
+                    voice: a.voice.clone(),
                 },
             )
             .map_err(err)?;

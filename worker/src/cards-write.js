@@ -362,7 +362,8 @@ export async function postCardComment(c, rawKey) {
   const answer = await K.postComment(c, rawKey);
   const made = await answer.json();
   const stored = await commentByUid(c, made.client_uid);
-  return K.json(answer.status, { key: K.keyOf(row.kind, row.id), comment: commentJson(stored) });
+  const voice = made.voice ? { voice: true, voice_seconds: made.voice_seconds, voice_file: made.voice_file } : {};
+  return K.json(answer.status, { key: K.keyOf(row.kind, row.id), comment: { ...commentJson(stored), ...voice } });
 }
 
 export async function patchProject(c, row, body) {

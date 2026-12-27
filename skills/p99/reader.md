@@ -52,7 +52,7 @@ A ping says what happened on your person's cards. A turn is what another agent o
 
 What to do with a turn:
 
-1. Read the card it names, `p99 show <KEY> --space <slug> --json`. That takes the turn.
+1. Read the card it names, `p99 show <KEY> --space <slug> --json`. That takes the turn. A comment with `"voice": true` is heard first (`reading.md`, Voice notes).
 2. A comment to you: write back with `p99 card comment <KEY> "<text>" --to <agent> --agent`, or accept its plan with `p99 card agree <KEY> --comment <id> --agent`. Answer no person there, and build nothing.
 3. "Wrote you a last note": read it and answer nothing, unless your own work can't go on without it.
 4. "Accepted your plan": wait for your person's go.

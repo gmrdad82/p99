@@ -657,3 +657,29 @@ fn a_comment_keeps_its_files_under_it_and_an_unreadable_one_writes_nothing() {
         .collect();
     assert_eq!(names, ["face.webp", "Cargo.toml"]);
 }
+
+#[test]
+fn a_voice_note_shows_its_player_with_or_without_words() {
+    let demo = Demo::bare();
+    let bug = card("juniper", "BUG-31");
+    let sound =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../worker/test/fixtures/voice.ogg");
+    let said = |body: &str| NewComment {
+        body: body.into(),
+        voice: Some(sound.clone()),
+        ..Default::default()
+    };
+    demo.comment(&bug, &said(" ")).unwrap();
+    demo.comment(&bug, &said("The cart.")).unwrap();
+    let shown = demo.card(&bug).unwrap();
+    let last: Vec<_> = shown.comments.iter().rev().take(2).collect();
+    let voice = |at: usize| last[at].voice.clone().unwrap();
+    assert_eq!((voice(1).ms, voice(1).alone), (3000, true));
+    assert_eq!(last[1].body, "Voice note, 0:03");
+    assert_eq!((voice(0).ms, voice(0).alone), (3000, false));
+    assert_eq!(last[0].body, "The cart.");
+    let file = shown.attachments.iter().find(|f| f.id == voice(0).file);
+    assert_eq!(file.unwrap().comment, Some(last[0].id));
+    let none = NewComment::default();
+    assert!(demo.comment(&bug, &none).is_err());
+}

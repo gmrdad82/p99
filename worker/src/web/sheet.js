@@ -16,7 +16,7 @@ export function sizeCss(pills, rounds, tall, at) {
   return `${at}:is(${pills.join(",")}):not(:is(${tall.join(",")})):not(.p99-copy){height:calc(28*var(--u))!important;min-height:0!important;max-height:calc(28*var(--u));font-size:calc(13*var(--u))!important;line-height:1!important;padding-block:0!important}${at}:is(${rounds.join(",")})${not}{width:calc(28*var(--u))!important;height:calc(28*var(--u))!important;min-width:calc(28*var(--u))!important;min-height:calc(28*var(--u))!important;max-height:calc(28*var(--u));font-size:calc(16*var(--u))!important}${at}:is(${rounds.join(",")})${not} svg{width:calc(16*var(--u));height:calc(16*var(--u))}${at}:is(button[type=submit],.p99-save){height:calc(32*var(--u))!important;min-height:0!important;padding-block:0!important}${at}:is(${pills.join(",")}):not(:is(${tall.join(",")})):is(span,a,label,div,b){display:inline-flex!important;align-items:center}${at}input[type=file]::file-selector-button{height:calc(28*var(--u))!important;min-height:0!important;padding-block:0!important;font-size:calc(13*var(--u))!important}${at}.p99-pill.p99-handling{height:calc(20*var(--u))!important;padding:0 calc(8*var(--u))!important;font-size:calc(12*var(--u))!important;font-weight:600;color:var(--w-blue);background:color-mix(in srgb,var(--w-blue) 12%,transparent)}${at}.p99-pill.p99-handling[data-handling=waiting]{color:var(--w-amber,#b45309);background:color-mix(in srgb,var(--w-amber,#b45309) 14%,transparent)}${at}span.p99-marks{gap:0!important;padding:0!important;margin-left:calc(6*var(--u))}${at}.p99-labels .p99-copy{box-sizing:content-box!important;width:calc(28*var(--u))!important;height:calc(28*var(--u))!important;min-width:calc(28*var(--u))!important;min-height:calc(28*var(--u))!important;padding:calc(8*var(--u))!important;margin:calc(-8*var(--u))!important;background-clip:content-box!important}${at}.p99-head .p99-x{font-size:calc(20*var(--u))!important}@media (pointer:coarse){${at}button[type=submit]{overflow:visible!important}}`;
 }
 export const SHEET_SELECTS = ["select"];
-export const SHEET_PILLS = ["button:not(.p99-menu *):not([role=option]):not(.p99-title-field):not(.p99-ship,.p99-gate-read)", "select", "input:not([type=checkbox]):not([type=radio]):not([type=file])", ".p99-labels .p99-kind", ".p99-facts .p99-field-project", ".p99-pill", ".p99-marks", "label.p99-attach", ".p99-copy-said"];
+export const SHEET_PILLS = ["button:not(.p99-menu *):not([role=option]):not(.p99-title-field):not(.p99-ship,.p99-gate-read,.p99-mic,.p99-voice-b)", "select", "input:not([type=checkbox]):not([type=radio]):not([type=file])", ".p99-labels .p99-kind", ".p99-facts .p99-field-project", ".p99-pill", ".p99-marks", "label.p99-attach", ".p99-copy-said"];
 export const SHEET_TALL = ["button[type=submit]", ".p99-save", "input:not([type=checkbox]):not([type=radio]):not([type=file])"];
 export const SHEET_CHIPS = [".p99-labels .p99-kind", ".p99-facts .p99-field-project", ".p99-pill", ".p99-copy-said", ".p99-react"];
 export const SHEET_ICONS = [".p99-x", ".p99-copy", ".p99-more", ".p99-pencil", ".p99-marks button", ".p99-due-clear", ".p99-react-add"];
@@ -300,10 +300,11 @@ export const SHEET = `:host{color-scheme:light}
 :host .p99-panel.p99-panel .p99-comment-form{order:9;position:sticky;bottom:0;z-index:3;display:block;flex:none;max-height:none;margin:auto calc(-1*var(--in)) 0;padding:calc(10*var(--u)) var(--in) calc(10*var(--u) + env(safe-area-inset-bottom));border:0;border-top:1px solid var(--d-hair);background:var(--d-panel);--box:calc(36*var(--u))}
 @media (pointer:coarse){:host .p99-panel.p99-panel .p99-comment-form{--box:var(--touch)}}
 :host .p99-panel.p99-panel .p99-compose{position:relative;display:flex;align-items:flex-end;gap:calc(8*var(--u))}
+:host .p99-panel.p99-panel .p99-compose:has(>.p99-mic){--tools:calc(40*var(--u) + max(32*var(--u),var(--mic,0px)))}
 :host .p99-panel.p99-panel .p99-compose>.p99-field{flex:1;display:block;min-width:0}
 :host .p99-panel.p99-panel .p99-compose .p99-send{border:1px solid var(--d-edge);border-radius:var(--d-r-control);background:var(--d-panel);cursor:text;transition:border-color var(--p99-motion-base) var(--p99-ease-in-out)}
 :host .p99-panel.p99-panel .p99-compose .p99-send:has(>textarea:focus-visible){border-color:var(--d-accent);outline:2px solid var(--d-focus);outline-offset:-1px}
-:host .p99-panel.p99-panel .p99-compose .p99-send>textarea{box-sizing:border-box;display:block;height:auto;min-height:calc(var(--box) - 2px);max-height:min(40vh,240*var(--u));margin:0;padding:calc((var(--box) - 22*var(--u)) / 2 - 1px) calc(40*var(--u)) calc((var(--box) - 22*var(--u)) / 2 - 1px) calc(12*var(--u));border:0;outline:0!important;background:none;color:var(--d-ink);font:400 calc(14.5*var(--u))/calc(22*var(--u)) var(--p99-font-text);resize:none;field-sizing:content;transition:min-height var(--p99-motion-panel) var(--p99-ease-in-out)}
+:host .p99-panel.p99-panel .p99-compose .p99-send>textarea{box-sizing:border-box;display:block;height:auto;min-height:calc(var(--box) - 2px);max-height:min(40vh,240*var(--u));margin:0;padding:calc((var(--box) - 22*var(--u)) / 2 - 1px) var(--tools,calc(40*var(--u))) calc((var(--box) - 22*var(--u)) / 2 - 1px) calc(12*var(--u));border:0;outline:0!important;background:none;color:var(--d-ink);font:400 calc(14.5*var(--u))/calc(22*var(--u)) var(--p99-font-text);resize:none;field-sizing:content;transition:min-height var(--p99-motion-panel) var(--p99-ease-in-out)}
 @media (pointer:coarse){:host .p99-panel.p99-panel .p99-compose .p99-send>textarea{font-size:calc(16*var(--u))}}
 :host .p99-panel.p99-panel .p99-compose .p99-send>textarea:is(:focus,:not(:placeholder-shown)){min-height:calc(88*var(--u) - 2px)}
 @container (min-width:24rem){@media (hover:hover) and (pointer:fine){:host .p99-panel.p99-panel .p99-compose .p99-send{padding-bottom:calc(30*var(--u))}:host .p99-panel.p99-panel .p99-compose .p99-send>textarea:is(:focus,:not(:placeholder-shown)){min-height:calc(var(--box) + 22*var(--u))}}}
@@ -316,9 +317,31 @@ export const SHEET = `:host{color-scheme:light}
 @media (hover:hover){:host .p99-panel.p99-panel .p99-tool:hover{color:var(--d-accent)}}
 :host .p99-panel.p99-panel .p99-clip{position:absolute;right:calc(var(--box) / 2 + 27*var(--u));top:0;z-index:1}
 :host .p99-panel.p99-panel .p99-clip svg{width:calc(18*var(--u));height:calc(18*var(--u))}
+:host .p99-panel.p99-panel .p99-comment-form button.p99-mic{position:absolute;right:calc(var(--box) / 2 + 27*var(--u) + max(32*var(--u),var(--mic,0px)));top:0;z-index:1;min-width:0;min-height:0;padding:0;border:0;background:none;box-shadow:none}
+@media (pointer:coarse){:host .p99-panel.p99-panel .p99-compose{--mic:var(--touch)}}
+:host .p99-panel.p99-panel .p99-mic svg{width:calc(18*var(--u));height:calc(18*var(--u))}
+:host .p99-panel.p99-panel .p99-comment-form button.p99-mic:disabled{opacity:.45;cursor:default}
+:host .p99-panel.p99-panel .p99-comment-form button.p99-mic[data-state=recording]{color:var(--d-bad)}
+:host .p99-panel.p99-panel .p99-voice-row{display:flex;align-items:center;gap:calc(10*var(--u));min-height:var(--box);margin:0 0 calc(8*var(--u));color:var(--d-soft);font:400 calc(13*var(--u))/1 var(--p99-font-text)}
+:host .p99-panel.p99-panel .p99-voice-row[hidden]{display:none}
+:host .p99-panel.p99-panel .p99-voice-row>small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:inherit;line-height:1.4}
+:host .p99-panel.p99-panel .p99-voice-row>.p99-voice{flex:1;max-width:none;margin:0}
+:host .p99-panel.p99-panel .p99-voice-dot{flex:none;width:calc(10*var(--u));height:calc(10*var(--u));margin-left:calc(4*var(--u));border-radius:50%;background:var(--d-bad)}
+:host .p99-panel.p99-panel .p99-voice-on{flex:none;min-width:calc(34*var(--u));color:var(--d-ink);font-weight:600;font-variant-numeric:tabular-nums}
+:host .p99-panel.p99-panel .p99-voice{display:flex;align-items:center;gap:calc(10*var(--u));box-sizing:border-box;width:100%;max-width:calc(320*var(--u));margin-top:calc(6*var(--u));padding:calc(4*var(--u)) calc(12*var(--u)) calc(4*var(--u)) calc(4*var(--u));border-radius:calc(24*var(--u));background:var(--d-raised)}
+:host .p99-panel.p99-panel button.p99-voice-b{flex:none;display:grid;place-items:center;width:calc(32*var(--u));min-width:0;height:calc(32*var(--u))!important;min-height:0;margin:0;padding:0;border:0;border-radius:50%!important;background:var(--d-accent);color:var(--d-on-accent);box-shadow:none;cursor:pointer}
+:host .p99-panel.p99-panel button.p99-voice-b svg{width:calc(18*var(--u));height:calc(18*var(--u))}
+:host .p99-panel.p99-panel button.p99-voice-x{background:none;color:var(--d-soft);font-size:calc(20*var(--u));line-height:1}
+@media (pointer:coarse){:host .p99-panel.p99-panel button.p99-voice-b{width:var(--touch);height:var(--touch)!important}}
+@media (hover:hover){:host .p99-panel.p99-panel button.p99-voice-x:hover{color:var(--d-ink);background:var(--d-raised)}}
+:host .p99-panel.p99-panel .p99-voice-line{position:relative;flex:1;min-width:calc(40*var(--u));height:calc(24*var(--u));cursor:pointer;border-radius:calc(4*var(--u))}
+:host .p99-panel.p99-panel .p99-voice-line::before{content:"";position:absolute;left:0;right:0;top:50%;height:calc(4*var(--u));translate:0 -50%;border-radius:2px;background:color-mix(in srgb,var(--d-edge) 45%,transparent)}
+:host .p99-panel.p99-panel .p99-voice-line>i{position:absolute;left:0;right:0;top:50%;height:calc(4*var(--u));translate:0 -50%;border-radius:2px;background:var(--d-accent);transform:scaleX(0);transform-origin:0 50%}
+:host .p99-panel.p99-panel .p99-voice-time{flex:none;color:var(--d-soft);font:500 calc(13*var(--u))/1 var(--p99-font-text);font-variant-numeric:tabular-nums}
+:host .p99-panel.p99-panel .p99-voice-none{margin:calc(6*var(--u)) 0 0;color:var(--d-soft)}
 :host .p99-panel.p99-panel .p99-comment-form button.p99-ship{flex:none;display:grid;place-items:center;width:var(--box);min-width:var(--box);height:var(--box)!important;padding:0;border-radius:50%!important}
 :host .p99-panel.p99-panel .p99-ship svg{width:calc(18*var(--u));height:calc(18*var(--u))}
-:host .p99-panel.p99-panel .p99-comment-form:has(textarea:placeholder-shown):not(:has(.p99-file-list li)) .p99-ship:not(:hover,:focus-visible){background:color-mix(in srgb,var(--d-accent) 55%,var(--d-panel))}
+:host .p99-panel.p99-panel .p99-comment-form:has(textarea:placeholder-shown):not(:has(.p99-file-list li,.p99-voice-row:not([hidden]))) .p99-ship:not(:hover,:focus-visible){background:color-mix(in srgb,var(--d-accent) 55%,var(--d-panel))}
 :host .p99-panel.p99-panel .p99-comment-form .p99-file-list:empty{display:none}
 :host .p99-panel.p99-panel .p99-comment-form .p99-file-list{margin:0 0 calc(8*var(--u));max-height:calc(140*var(--u));overflow-y:auto}
 :host .p99-panel.p99-panel .p99-comment-form .p99-status-line:not(:empty){margin:calc(6*var(--u)) 0 0}
@@ -532,7 +555,7 @@ export const drafts = {
     if (Object.keys(d).length) drafted.set(id, d);
     else drafted.delete(id);
     try {
-      if (drafted.size) sessionStorage.setItem(DRAFTS, JSON.stringify(Object.fromEntries(drafted), (k, v) => (k === "files" ? undefined : v)));
+      if (drafted.size) sessionStorage.setItem(DRAFTS, JSON.stringify(Object.fromEntries(drafted), (k, v) => (k === "files" || k === "voice" ? undefined : v)));
       else sessionStorage.removeItem(DRAFTS);
     } catch (x) {}
   },

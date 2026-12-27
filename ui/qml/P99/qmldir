@@ -7,6 +7,7 @@ singleton Drafts 1.0 Drafts.qml
 DropSpot 1.0 DropSpot.qml
 singleton CardShape 1.0 CardShape.qml
 singleton Stage 1.0 Stage.qml
+singleton Voices 1.0 Voices.qml
 Kept 1.0 Kept.qml
 Pulse 1.0 Pulse.qml
 Floater 1.0 Floater.qml
@@ -125,3 +126,5 @@ InkCentred 1.0 InkCentred.qml
 Picture 1.0 Picture.qml
 PictureSpot 1.0 PictureSpot.qml
 ProjectMark 1.0 ProjectMark.qml
+VoicePlayer 1.0 VoicePlayer.qml
+VoiceRow 1.0 VoiceRow.qml

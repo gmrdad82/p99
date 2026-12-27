@@ -1,6 +1,7 @@
 use serde::Serialize;
 use serde_json::json;
 
+use crate::card::NewComment;
 use crate::cli::{Global, named, print_json};
 use crate::client::Client;
 use crate::config::Config;
@@ -158,6 +159,10 @@ pub(crate) fn write<T>(
             Ok(None)
         }
     }
+}
+
+pub(crate) fn hold_voice(comment: &NewComment) -> Result<(), String> {
+    Local::open().hold_voice(comment)
 }
 
 pub(crate) fn attach(

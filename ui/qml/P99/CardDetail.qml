@@ -32,23 +32,30 @@ Rectangle {
     bottomLeftRadius: topLeftRadius
 
     function send() {
+        if (Voices.recording) {
+            Voices.finish(true)
+            return
+        }
         const text = Nav.replyText.trim()
-        if (!text.length || !card)
+        const sound = Voices.held
+        if (!text.length && !sound || !card)
             return
         const where = Nav.ref
         const files = Nav.replyFiles
-        const about = where + " " + Nav.replyTo + " " + text + " " + files.map(f => f.path).join(" ")
+        const about = where + " " + Nav.replyTo + " " + text + " " + files.map(f => f.path).join(" ") + (sound ? sound.path : "")
         if (sending === about)
             return
         sending = about
-        arriving = { where: where, text: text, after: (Backend.cardData.comments || []).reduce((n, c) => Math.max(n, c.id), 0) }
+        arriving = { where: where, text: text, voice: sound !== null, after: (Backend.cardData.comments || []).reduce((n, c) => Math.max(n, c.id), 0) }
         Backend.comment(card.key, text, Nav.replyTo, () => {
             sending = ""
             Nav.sentReply(where, text, files)
+            if (sound)
+                Voices.sent(where, sound.path)
         }, () => {
             sending = ""
             arriving = null
-        }, files.map(f => f.path))
+        }, files.map(f => f.path), sound ? sound.path : "")
     }
 
     function saveEdit() {
@@ -120,7 +127,7 @@ Rectangle {
         const sent = arriving
         if (!sent || sent.where !== Backend.openRef)
             return
-        const own = (Backend.cardData.comments || []).find(c => c.id > sent.after && (c.body || "").trim() === sent.text)
+        const own = (Backend.cardData.comments || []).find(c => c.id > sent.after && (sent.voice && !sent.text.length ? !!c.voice && c.voice.alone : (c.body || "").trim() === sent.text))
         if (!own)
             return
         arriving = null
@@ -964,10 +971,23 @@ Rectangle {
                             files: held.files
                             onFileAsked: id => Backend.openAttachment(id, held.beside)
                         }
+                        Loader {
+                            id: heard
+                            active: entry.model.type === "comment" && entry.model.voice.length > 0
+                            x: words.x
+                            y: words.y + words.height + (active && words.height > 0 ? 8 : 0)
+                            width: Math.min(Theme.span(320), parent.width - x)
+                            height: active && item ? item.height : 0
+                            sourceComponent: VoicePlayer {
+                                readonly property var sound: JSON.parse(entry.model.voice || "{}")
+                                file: sound.file || 0
+                                ms: sound.ms || 0
+                            }
+                        }
                         FilePreviews {
                             id: held
                             x: words.x
-                            y: words.y + words.height + (words.height > 0 ? 8 : 0)
+                            y: heard.y + heard.height + (words.height + heard.height > 0 ? 8 : 0)
                             width: parent.width - x
                             view: scroller
                             files: entry.model.type === "comment" ? JSON.parse(entry.model.files) : []
@@ -975,7 +995,7 @@ Rectangle {
                         Flow {
                             id: reacts
                             x: words.x
-                            y: held.y + (held.files.length > 0 ? held.height + 8 : words.height > 0 ? 0 : 8)
+                            y: held.y + (held.files.length > 0 ? held.height + 8 : words.height + heard.height > 0 ? 0 : 8)
                             width: parent.width - x
                             spacing: 6
                             Repeater {
@@ -1065,7 +1085,7 @@ Rectangle {
         readonly property real pad: Nav.keyboard <= 0 ? Nav.safeBottom : 0
         readonly property real step: replyHead.height > 0 ? 4 : 0
         width: parent.width
-        height: replyHead.height + step + clips.height + field.height + Theme.gapMedium * 2 + pad
+        height: replyHead.height + step + clips.height + voiceRow.height + field.height + Theme.gapMedium * 2 + pad
         color: Theme.panel
         bottomLeftRadius: detail.bottomLeftRadius
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }
@@ -1117,10 +1137,18 @@ Rectangle {
             }
         }
 
+        VoiceRow {
+            id: voiceRow
+            x: replyHead.x
+            anchors.top: clips.bottom
+            width: replyHead.width
+            onReady: detail.send()
+        }
+
         RowLayout {
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: clips.bottom
+            anchors.top: voiceRow.bottom
             anchors.leftMargin: detail.full ? Theme.gapMedium : detail.side - 4
             anchors.rightMargin: detail.full ? Theme.gapMedium : detail.side - 4
             spacing: Theme.gap
@@ -1156,7 +1184,7 @@ Rectangle {
                     TextArea.flickable: Area {
                         id: box
                         frame: field
-                        spare: clip.drawn + 14
+                        spare: clip.drawn + 14 + mic.room
                         placeholderText: Nav.replyFiles.length > 0 ? "Say what to look at…" : Nav.replyTo > 0 ? "Reply…" : "Comment… type @ to mention someone"
                         text: Nav.replyText
                         onTextChanged: if (text !== Nav.replyText) Nav.replyText = text
@@ -1193,8 +1221,30 @@ Rectangle {
                     onClicked: { Nav.picksFor = "reply"; Nav.sheet = "attach" }
                     Tag { name: "detail:clip" }
                 }
+                Btn {
+                    id: mic
+                    readonly property real room: Voices.can ? Math.max(clip.drawn + 14, Theme.touch ? Theme.hit : 0) : 0
+                    visible: Voices.can
+                    look: "ghost"
+                    glyph: Voices.recording ? "stop" : "microphone"
+                    text: ""
+                    face: clip.face
+                    fore: Voices.recording ? Theme.bad : Theme.soft
+                    enabled: Voices.recording || !Voices.asking && Voices.held === null
+                    opacity: enabled ? 1 : 0.45
+                    x: clip.x - room
+                    y: clip.y
+                    Accessible.name: Voices.recording ? "Stop recording" : "Record a voice note"
+                    ToolTip.visible: hovered && !Theme.touch
+                    ToolTip.delay: 400
+                    ToolTip.text: Accessible.name
+                    Keys.onReturnPressed: press()
+                    Keys.onEnterPressed: press()
+                    onClicked: Voices.press()
+                    Tag { name: "detail:mic" }
+                }
             }
-            Btn { id: sendButton; look: "primary"; glyph: "send"; round: true; text: ""; face: Theme.controlLarge; Layout.alignment: Qt.AlignBottom; enabled: Nav.replyText.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: detail.send(); Tag { name: "detail:send" } }
+            Btn { id: sendButton; look: "primary"; glyph: "send"; round: true; text: ""; face: Theme.controlLarge; Layout.alignment: Qt.AlignBottom; enabled: Nav.replyText.trim().length > 0 || Voices.any; opacity: enabled ? 1 : 0.5; onClicked: detail.send(); Tag { name: "detail:send" } }
         }
     }
 }

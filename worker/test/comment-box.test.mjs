@@ -19,7 +19,7 @@ function facts() {
   const text = box(field);
   return {
     form: box(form), row: box(form.querySelector(".p99-compose")), field: frame, text: text.r - parseFloat(style.paddingRight), textEnd: text.b,
-    art: box(art), press: box(form.querySelector(".p99-clip")), hint: hint.checkVisibility() ? box(hint) : null, send: box(form.querySelector(".p99-ship")),
+    art: box(art), mic: box(form.querySelector(".p99-mic svg path")), press: box(form.querySelector(".p99-clip")), micPress: box(form.querySelector(".p99-mic")), hint: hint.checkVisibility() ? box(hint) : null, send: box(form.querySelector(".p99-ship")),
     first: text.t + parseFloat(style.paddingTop) + parseFloat(style.lineHeight) / 2, tools: form.querySelectorAll(".p99-tool").length,
   };
 }
@@ -33,19 +33,20 @@ for (const [name, size] of SIZES) test(`the comment box starts at the left edge 
     await s.page.waitForTimeout(350);
     const f = await s.page.evaluate(facts);
     const said = `${name}, ${text.length} characters`;
-    assert.equal(f.tools, 1, "one tool, no lock");
+    assert.equal(f.tools, 2, "the microphone and the paperclip, no lock");
     assert.ok(Math.abs(f.field.l - f.row.l) < 1, said + ": the box starts at the left edge");
     assert.ok(f.field.r <= f.send.l, said + ": the send button stands beside it");
     assert.ok(f.art.l > f.field.l && f.art.r < f.field.r && f.art.t > f.field.t && f.art.b < f.field.b, said + ": the paperclip is inside");
     assert.ok(Math.abs((f.art.t + f.art.b) / 2 - f.first) <= 2, `${said}: it stands on the first line (${(f.art.t + f.art.b) / 2 - f.first})`);
-    assert.ok(f.text <= f.art.l, said + ": text ends before the paperclip");
+    assert.ok(f.mic.r <= f.art.l && Math.abs(f.mic.t + f.mic.b - f.art.t - f.art.b) <= 2, said + ": the microphone stands beside the paperclip");
+    assert.ok(f.text <= f.mic.l, said + ": text ends before the microphone");
     if (f.hint) {
       assert.ok(Math.abs(f.art.r - f.hint.r) <= 2, `${said}: the same distance to the edge (${f.art.r - f.hint.r})`);
       assert.ok(f.textEnd <= f.hint.t, said + ": text ends above the hint");
       assert.ok(f.art.b <= f.hint.t, said + ": the paperclip stands above the hint");
     }
-    assert.ok(f.text - f.field.l > (f.field.r - f.field.l) * 0.7, said + ": the text has the box's width");
-    if (size.touch) assert.ok(f.press.r - f.press.l >= 44 && f.press.b - f.press.t >= 44, said + ": the press target");
+    assert.ok(f.text - f.field.l > (f.field.r - f.field.l) * 0.6, said + ": the text has the box's width");
+    if (size.touch) assert.ok(f.press.r - f.press.l >= 44 && f.press.b - f.press.t >= 44 && f.press.l - f.micPress.l >= 44 - 1, said + ": the press targets");
     top ??= f.art.t - f.field.t;
     assert.ok(Math.abs(f.art.t - f.field.t - top) < 1, said + ": it stays at the top");
   }

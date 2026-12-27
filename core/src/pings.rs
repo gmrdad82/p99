@@ -399,7 +399,7 @@ fn mark_ping(
     let who = Who::of_event(event);
     let title = cut(&thread.issue.title, NOTE_ROOM);
     let note = note
-        .map(|c| cut(&c.body, NOTE_ROOM))
+        .map(|c| cut(&c.said(), NOTE_ROOM))
         .filter(|n| !n.is_empty());
     let mut line = format!(
         "{} {} on {} ({title})",
@@ -614,7 +614,7 @@ fn verdict(
             && !ledger.told.contains(&comment.id)
             && !notes.contains(&comment.id)
         {
-            let excerpt = cut(&comment.body, NOTE_ROOM);
+            let excerpt = cut(&comment.said(), NOTE_ROOM);
             let mut done = act(
                 at,
                 "commented",

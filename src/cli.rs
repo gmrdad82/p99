@@ -894,6 +894,11 @@ fn read_stdin() -> Result<String, String> {
     std::io::read_to_string(std::io::stdin()).map_err(|e| format!("standard input: {e}"))
 }
 
+pub(crate) fn voice_line(file: Option<i64>, seconds: Option<u64>) -> Option<String> {
+    let long = p99::voice::clock(seconds.unwrap_or_default() * 1000);
+    file.map(|id| format!("voice note {long}, hear it: p99 download {id}"))
+}
+
 pub(crate) fn text_arg(value: &str) -> Result<String, String> {
     if value == "-" {
         Ok(read_stdin()?.trim_end().to_owned())
@@ -2247,8 +2252,13 @@ fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
             out!("{}", replying_to(answered));
         }
         out!("{}", comment.body);
+        if let Some(line) = voice_line(comment.voice_file, comment.voice_seconds) {
+            out!("  {line}");
+        }
         for id in &comment.attachments {
-            out!("  attachment {id}");
+            if comment.voice_file != Some(*id) {
+                out!("  attachment {id}");
+            }
         }
         if !comment.reactions.is_empty() {
             out!("  reactions  {}", react::counts(&comment.reactions));

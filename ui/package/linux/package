@@ -107,7 +107,7 @@ cp "$repo/NOTICE" "$dest/NOTICE"
 cp "$ui/NOTICE.md" "$dest/NOTICE-app.md"
 cp "$ui/qml/P99/fonts/OFL.txt" "$dest/OFL.txt"
 mkdir -p "$dest/licenses/qt" && cp "$ui/package/licenses/"*.txt "$dest/licenses/"
-for sbom in qtbase qtdeclarative qtsvg qtwayland; do cp "$qt/sbom/$sbom-"*[0-9].spdx "$dest/licenses/qt/"; done
+for sbom in qtbase qtdeclarative qtmultimedia qtsvg qtwayland; do cp "$qt/sbom/$sbom-"*[0-9].spdx "$dest/licenses/qt/"; done
 for prog in p99 p99-app; do
   sed "s/@VERSION@/$version/g; s/@PROGRAM@/$prog/g" "$here/launcher" >"$stage/bin/$prog"
 done

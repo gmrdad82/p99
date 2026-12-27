@@ -2177,7 +2177,7 @@ QtObject {
 
     function filesIn(c, named) {
         const own = (c.attachments || []).concat(cardFiles.filter(f => f.comment === c.id).map(f => f.id))
-        const all = own.concat(named).filter((id, i, list) => list.indexOf(id) === i).map(fileOf).filter(f => f)
+        const all = own.filter(id => !c.voice || id !== c.voice.file).concat(named).filter((id, i, list) => list.indexOf(id) === i).map(fileOf).filter(f => f)
         return all.filter(f => f.image || f.video).concat(all.filter(f => !f.image && !f.video))
     }
 
@@ -2191,7 +2191,7 @@ QtObject {
         return {
             key: "c" + c.id, type: "comment", id: c.id, parent: c.parent === null || c.parent === undefined ? 0 : c.parent, depth: depth,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
-            at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(read.text)),
+            at: c.created_at || "", body: c.body || "", blocks: c.voice && c.voice.alone ? "[]" : JSON.stringify(Md.blocks(read.text)), voice: c.voice ? JSON.stringify(c.voice) : "",
             files: JSON.stringify(filesIn(c, read.ids)), reactions: JSON.stringify(c.reactions || []), said: "", to: "", talk: ""
         }
     }
@@ -2283,7 +2283,7 @@ QtObject {
         return {
             key: "e" + i + "-" + e.at, type: "event", id: 0, parent: 0, depth: 0,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
-            at: e.at || "", body: "", blocks: "[]", files: "[]", reactions: "[]", said: e.said || "", to: "", talk: ""
+            at: e.at || "", body: "", blocks: "[]", voice: "", files: "[]", reactions: "[]", said: e.said || "", to: "", talk: ""
         }
     }
 
@@ -2363,11 +2363,13 @@ QtObject {
         }, err => fail(err))
     }
 
-    function comment(key, body, parent, done, refused, files) {
+    function comment(key, body, parent, done, refused, files, voice) {
         const r = ref(key)
         const said = { body: body, parent: parent > 0 ? parent : null }
         if (files && files.length)
             said.files = files
+        if (voice)
+            said.voice = voice
         const about = "clips " + r.space + "/" + r.key
         const flight = said.files && !demo ? lift(about, flightLimits.upload) : 0
         write("comment", { card: r, comment: said }, done, err => {

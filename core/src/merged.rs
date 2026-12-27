@@ -1475,21 +1475,33 @@ impl Seat {
                 return;
             }
         };
-        let words = (key.to_owned(), comment.body.clone(), comment.parent);
+        let sound = comment.voice.take().map(|voice| crate::voice::Sound {
+            ms: voice.ms,
+            upload: voice.sound,
+        });
+        let heard = sound.as_ref().map(|s| {
+            let (name, _, bytes) = &s.upload;
+            crate::wire::file_uid("", name, bytes)
+        });
+        let words = (
+            key.to_owned(),
+            comment.body.clone() + heard.as_deref().unwrap_or_default(),
+            comment.parent,
+        );
         if let Some(uid) = half(&self.half).get(&words) {
             comment.client_uid = uid.clone();
+        }
+        comment.voice = sound.map(|s| s.for_comment(&comment.client_uid));
+        if let Err(why) = self.local.hold_voice(&comment) {
+            self.tell(News::Commented(self.at, key.to_owned(), Err(why)));
+            return;
         }
         let comment = &comment;
         let direct = |key: &str| client.card_comment(key, comment);
         let later = || Draft {
             space: self.slug.clone(),
             key: key.to_owned(),
-            write: Pending::Comment {
-                client_uid: comment.client_uid.clone(),
-                body: comment.body.clone(),
-                internal: false,
-                parent: comment.parent,
-            },
+            write: Pending::comment(comment),
         };
         let through = match self.local.through(client, &self.slug, direct, later) {
             Ok(through) => through,
@@ -2180,7 +2192,7 @@ mod tests {
                 let said = old.unwrap_or_else(|| {
                     json!({"id": 31 + desk.comments.len(), "client_uid": sent["client_uid"],
                         "author": {"email": "ada@example.com", "name": "Ada Lovelace"},
-                        "body": sent["body"], "created_at": "2026-12-01T00:00:00.000Z"})
+                        "body": sent["body"], "said_as": sent["voice"], "created_at": "2026-12-01T00:00:00.000Z"})
                 });
                 if new {
                     desk.comments.push(said.clone());
@@ -2197,7 +2209,7 @@ mod tests {
                 if name == desk.refuses {
                     return Reply::problem(415, "that file can't be kept");
                 }
-                let under = req.param("comment").map(str::to_owned);
+                let under = req.param("comment").or(req.param("for")).map(str::to_owned);
                 if !desk.files.iter().any(|one| one.0 == uid) {
                     desk.files
                         .push((uid.clone(), name.clone(), under, req.body.len()));
@@ -2262,6 +2274,7 @@ mod tests {
             body: "Look at the total.".into(),
             parent: None,
             answers: None,
+            voice: None,
         }
     }
 
@@ -2603,6 +2616,70 @@ mod tests {
             desk.files.iter().all(|one| one.2.as_deref() == Some("31")),
             "{:?}",
             desk.files
+        );
+    }
+
+    fn voice_note(uid: &str) -> NewComment {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../worker/test/fixtures/voice.ogg");
+        let sound = crate::voice::Sound::read(&path).unwrap();
+        NewComment {
+            body: crate::voice::label(sound.ms),
+            voice: Some(sound.for_comment(uid)),
+            ..said(uid)
+        }
+    }
+
+    fn held(name: &str) -> usize {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tmp")
+            .join("merged-tests")
+            .join(format!("{name}-{}", std::process::id()))
+            .join("outbox");
+        std::fs::read_dir(dir).map_or(0, |files| files.flatten().count())
+    }
+
+    #[test]
+    fn a_voice_note_sends_its_sound_first_and_leaves_no_copy_in_the_outbox() {
+        let (_worker, desk, merged, take) = desk("voice-now");
+        assert!(merged.comment(0, "BUG-12", voice_note("uid-voice"), Vec::new()));
+        assert_eq!(wait(&take, commented), Ok(()));
+        let desk = desk.lock().unwrap();
+        assert_eq!((desk.comments.len(), desk.files.len()), (1, 1));
+        assert_eq!(desk.files[0].2.as_deref(), Some("voice"));
+        assert_eq!(desk.comments[0]["body"], "Voice note, 0:03");
+        assert_eq!(
+            desk.comments[0]["said_as"]["file"],
+            desk.files[0].0.as_str()
+        );
+        assert_eq!(desk.comments[0]["said_as"]["ms"], 3000);
+        assert_eq!(held("voice-now"), 0);
+    }
+
+    #[test]
+    fn a_voice_note_sent_offline_waits_with_its_files_and_goes_once() {
+        let (_worker, desk, merged, take) = desk("voice-offline");
+        desk.lock().unwrap().away = true;
+        let files = two_files("voice-offline");
+        assert!(merged.comment(0, "BUG-12", voice_note("uid-later"), files));
+        assert_eq!(wait(&take, commented), Ok(()));
+        assert_eq!(held("voice-offline"), 3);
+        desk.lock().unwrap().away = false;
+        merged.sync();
+        let end = Instant::now() + Duration::from_secs(10);
+        while desk.lock().unwrap().files.len() < 3 || held("voice-offline") > 0 {
+            assert!(Instant::now() < end, "the voice note goes with its files");
+            thread::sleep(Duration::from_millis(10));
+        }
+        merged.sync();
+        thread::sleep(Duration::from_millis(100));
+        let desk = desk.lock().unwrap();
+        assert_eq!((desk.comments.len(), desk.files.len()), (1, 3));
+        let under: Vec<_> = desk.files.iter().map(|one| one.2.as_deref()).collect();
+        assert_eq!(under, [Some("voice"), Some("31"), Some("31")]);
+        assert_eq!(
+            desk.comments[0]["said_as"]["file"],
+            desk.files[0].0.as_str()
         );
     }
 

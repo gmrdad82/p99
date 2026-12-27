@@ -17,6 +17,7 @@
 #include "guard.h"
 #include "instance.h"
 #include "limiter.h"
+#include "voice.h"
 
 #if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
 #include "push.h"
@@ -207,6 +208,8 @@ int main(int argc, char* argv[])
 #endif
     Files files(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
     engine.rootContext()->setContextProperty(QStringLiteral("p99Files"), &files);
+    Voice voice(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
+    engine.rootContext()->setContextProperty(QStringLiteral("p99Voice"), &voice);
     Guard guard;
     engine.rootContext()->setContextProperty(QStringLiteral("p99Guard"), &guard);
     Device device;

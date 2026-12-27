@@ -104,7 +104,8 @@ Apple requires a privacy policy URL for every app, and Google requires one in th
 - **Push notifications (iPhone and iPad).** After sign-in and only with the person's permission, the app registers its device token with each space's Worker, which sends banners through Apple's push service (`docs/push.md`). Tokens are removed at sign-out. There is no push on Android today.
 - **On the device.** The app keeps a copy of the person's spaces (SQLite) and their sign-in on the device.
 - **Security counters.** A space counts sign-in tries per e-mail and per client address to slow down guessing (`docs/security.md`).
-- **What it doesn't do.** No analytics, no advertising, no tracking across apps or sites, no sale of data; the app asks for no location, contacts, camera roll or microphone. The Android build's only permission is `INTERNET`.
+- **What it doesn't do.** No analytics, no advertising, no tracking across apps or sites, no sale of data; the app asks for no location, contacts or camera roll.
+- **The microphone.** The app asks for it the first time a person records a voice note, and records only between their two presses. The recording is a file on the comment it was made for, kept in that space like any other file, and P99 never turns it into words. The Android build asks for `INTERNET` and `RECORD_AUDIO`.
 - **Who to contact**, and the date of the policy.
 
 For Apple's App Privacy answers and Google's Data safety form, the data the developer itself receives is only through the shared sign-in: the e-mail address (account management), and the name, username and picture when the shared profile is used. Data in a space belongs to the space's owner. Nothing is used for tracking.

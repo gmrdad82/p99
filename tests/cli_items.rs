@@ -697,6 +697,89 @@ fn comment_reads_standard_input_and_ties_its_files_to_the_comment() {
     all_signed(&h);
 }
 
+fn sound() -> String {
+    format!(
+        "{}/worker/test/fixtures/voice.ogg",
+        env!("CARGO_MANIFEST_DIR")
+    )
+}
+
+#[test]
+fn a_voice_note_goes_with_no_text_or_with_what_was_typed() {
+    let h = home("comment-voice");
+    let sound = sound();
+    let out = h.p99(&["card", "comment", "BUG-12", "--voice", &sound]);
+    out.ok();
+    assert_eq!(out.stdout, "commented on BUG-12\n");
+    let held = h.stub.under("PUT", "/_p99/v1/issues/")[0].clone();
+    assert_eq!(held.param("for"), Some("voice"));
+    assert_eq!(held.header("content-type"), Some("audio/ogg"));
+    let made = h.stub.call("POST", "/_p99/v1/cards/BUG-12/comments").json();
+    assert_eq!(made["body"], "Voice note, 0:03");
+    assert_eq!(made["voice"]["ms"], 3000);
+    let uid = made["voice"]["file"].as_str().unwrap();
+    assert!(held.path.ends_with(uid), "{}", held.path);
+    all_signed(&h);
+
+    let typed = home("comment-voice-typed");
+    typed
+        .p99(&[
+            "card",
+            "comment",
+            "12",
+            "The cart.",
+            "--voice",
+            &sound,
+            "--reply",
+            "31",
+        ])
+        .ok();
+    let made = typed.stub.call("POST", "/_p99/v1/cards/12/comments").json();
+    assert_eq!(made["body"], "The cart.");
+    assert_eq!(made["parent"], 31);
+    assert_eq!(made["voice"]["ms"], 3000);
+}
+
+#[test]
+fn a_voice_note_that_is_no_sound_is_refused_before_the_space_is_asked() {
+    let h = home("comment-voice-refused");
+    std::fs::write(h.dir.join("notes.txt"), "words").unwrap();
+    h.p99(&["card", "comment", "12", "--voice", "notes.txt"])
+        .refused("notes.txt isn't an .m4a or .ogg sound; a voice note is one of the two");
+    assert!(h.stub.seen().is_empty());
+    let bare = h.p99(&["card", "comment", "12"]);
+    assert_ne!(bare.code, Some(0));
+}
+
+#[test]
+fn show_says_a_voice_note_its_length_and_how_to_download_it() {
+    let h = Home::new("show-voice", |req: &Req| {
+        if req.under("GET", "/_p99/v1/issues/") {
+            let mut card = thread(12, "The total doesn't update");
+            card["comments"] = json!([{"id": 31, "author": {"email": "grace@example.com",
+                "name": "Grace Hopper"}, "body": "Voice note, 0:42", "attachments": [77],
+                "voice": true, "voice_seconds": 42, "voice_file": 77,
+                "created_at": "2026-10-02T09:00:00.000Z"}]);
+            return Reply::ok(card);
+        }
+        fake::any(req)
+    });
+    let out = h.p99(&["show", "BUG-12"]);
+    out.ok();
+    assert!(
+        out.stdout
+            .contains("  voice note 0:42, hear it: p99 download 77\n"),
+        "{}",
+        out.stdout
+    );
+    assert!(!out.stdout.contains("attachment 77"), "{}", out.stdout);
+    let said = h.p99(&["show", "BUG-12", "--json"]).json();
+    let voice = &said["comments"][0];
+    assert_eq!(voice["voice"], true);
+    assert_eq!(voice["voice_seconds"], 42);
+    assert_eq!(voice["voice_file"], 77);
+}
+
 #[test]
 fn comment_json_and_a_plain_public_comment() {
     let h = home("comment-json");

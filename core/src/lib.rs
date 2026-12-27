@@ -53,6 +53,7 @@ pub mod turns;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod update;
 pub mod vault;
+pub mod voice;
 pub mod waits;
 pub mod wire;
 

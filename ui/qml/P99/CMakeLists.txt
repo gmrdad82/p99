@@ -18,7 +18,7 @@ else()
 endif()
 set_source_files_properties(${P99_PICKER} PROPERTIES QT_RESOURCE_ALIAS FilePicker.qml)
 
-foreach(single Theme Backend Nav Carry Drafts CardShape Stage)
+foreach(single Theme Backend Nav Carry Drafts CardShape Stage Voices)
     set_source_files_properties(${single}.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 endforeach()
 
@@ -31,6 +31,8 @@ qt_add_executable(p99app
     ${PROJECT_SOURCE_DIR}/app/guard.cpp
     ${PROJECT_SOURCE_DIR}/app/device.h
     ${PROJECT_SOURCE_DIR}/app/device.cpp
+    ${PROJECT_SOURCE_DIR}/app/voice.h
+    ${PROJECT_SOURCE_DIR}/app/voice.cpp
     ${PROJECT_SOURCE_DIR}/app/limiter.h
     ${PROJECT_SOURCE_DIR}/app/limiter.cpp
     ${PROJECT_SOURCE_DIR}/app/instance.cpp)
@@ -124,6 +126,7 @@ if(IOS)
         COMMAND plutil -replace CFBundleVersion -string ${P99_IOS_BUILD} "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace NSPhotoLibraryUsageDescription -string "P99 opens the pictures you choose, to attach them to a card or to use one as your profile picture." "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
+        COMMAND plutil -replace NSMicrophoneUsageDescription -string "P99 records a voice note when you press the microphone in a comment." "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace UIBackgroundModes -json "[\"remote-notification\"]" "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace NSUserActivityTypes -json "[\"INSendMessageIntent\"]" "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
         COMMAND plutil -replace CFBundleURLTypes -json "[{}]" "$<TARGET_BUNDLE_CONTENT_DIR:p99app>/Info.plist"
@@ -154,6 +157,25 @@ elseif(WIN32)
     target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/device_win.cpp)
 endif()
 
+if(ANDROID)
+    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/voice_android.cpp)
+    target_compile_definitions(p99app PRIVATE P99_VOICE)
+elseif(APPLE)
+    target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/voice_apple.mm)
+    set_source_files_properties(${PROJECT_SOURCE_DIR}/app/voice_apple.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    target_compile_definitions(p99app PRIVATE P99_VOICE)
+    target_link_libraries(p99app PRIVATE "-framework AVFoundation" "-framework CoreMedia")
+else()
+    find_package(Qt6 QUIET OPTIONAL_COMPONENTS Multimedia)
+    if(TARGET Qt6::Multimedia)
+        target_sources(p99app PRIVATE ${PROJECT_SOURCE_DIR}/app/voice_qt.cpp)
+        target_compile_definitions(p99app PRIVATE P99_VOICE)
+        target_link_libraries(p99app PRIVATE Qt6::Multimedia)
+    else()
+        message(WARNING "This Qt has no Multimedia module: the app is built without voice notes")
+    endif()
+endif()
+
 qt_add_qml_module(p99app
     URI P99
     VERSION 1.0
@@ -166,6 +188,7 @@ qt_add_resources(p99app p99licences PREFIX "/qt" BASE ${PROJECT_SOURCE_DIR} FILE
 
 if(ANDROID)
     qt_add_android_permission(p99app NAME android.permission.INTERNET)
+    qt_add_android_permission(p99app NAME android.permission.RECORD_AUDIO)
 endif()
 
 target_link_libraries(p99app PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network)

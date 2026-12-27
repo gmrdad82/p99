@@ -23,11 +23,11 @@ export async function chromium() {
   return loaded.chromium ?? loaded.default.chromium;
 }
 
-export async function launch() {
+export async function launch(args = []) {
   return (await chromium()).launch({
     executablePath: process.env.P99_CHROMIUM || (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
     env: { ...process.env, TMPDIR: process.env.XDG_RUNTIME_DIR || process.env.TMPDIR, PULSE_SERVER: "unix:/nonexistent", PIPEWIRE_REMOTE: "/nonexistent" },
-    args: ["--mute-audio"],
+    args: ["--mute-audio", ...args],
   });
 }
 

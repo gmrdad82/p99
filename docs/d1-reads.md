@@ -39,6 +39,7 @@ The seed must not follow the calendar. Its due days are written from the day the
 | An agent writes to another on a card / accepts its plan | 80 / 85 |
 | An agent accepts a plan its person had allowed / writes a last note / takes its question back | 78 / 85 / 82 |
 | An agent asks its person on a card in New, which goes to Planned with it | 103 |
+| A voice note: its sound goes up / the comment with it | 51 / 139 |
 | An agent's files are checked / one goes up / the comment with it | 42 / 50 / 99 |
 | The open turns of a person's agents / one is sent or taken | 4 / 37 |
 | Catch-up after a turn (`board?since`) | 229 |
