@@ -54,8 +54,8 @@ async function react(c, rawKey, rawId, rawEmoji, on) {
   const row = await K.loadOwnItem(c, rawKey);
   const { DB } = c.env;
   const email = c.actor.email.toLowerCase();
-  const comment = await DB.prepare(`SELECT id, item_id, internal, ${usernameSql("lower(author_email)")} AS author, ${usernameSql("?2")} AS reactor FROM comments WHERE id = ?1`).bind(id, email).first();
-  if (!comment || comment.item_id !== row.id || (comment.internal && K.outside(c, row))) K.fail(404, NO_COMMENT);
+  const comment = await DB.prepare(`SELECT id, item_id, ${usernameSql("lower(author_email)")} AS author, ${usernameSql("?2")} AS reactor FROM comments WHERE id = ?1`).bind(id, email).first();
+  if (!comment || comment.item_id !== row.id) K.fail(404, NO_COMMENT);
   const [changed, , counted] = await DB.batch([
     on
       ? DB.prepare("INSERT INTO reactions (comment_id, email, emoji, created_at, giver_agent, giver_via) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING RETURNING 1").bind(id, email, emoji, c.now, ...K.actorBinds(c))
@@ -67,7 +67,7 @@ async function react(c, rawKey, rawId, rawEmoji, on) {
   if (changed.results.length > 0) {
     const count = reactions.find((r) => r.emoji === emoji)?.count ?? 0;
     const shared = reactions.map((r) => ({ emoji: r.emoji, count: r.count }));
-    K.push(c, "reaction", row, { internal: Boolean(comment.internal), comment: id, emoji, on, count, author: comment.author ?? null, reactor: comment.reactor ?? null, reactions: shared });
+    K.push(c, "reaction", row, { comment: id, emoji, on, count, author: comment.author ?? null, reactor: comment.reactor ?? null, reactions: shared });
   }
   return K.json(200, { key: K.keyOf(row.kind, row.id), comment: id, emoji, on, reactions });
 }

@@ -260,7 +260,6 @@ pub struct CommentView {
     pub author: Person,
     pub body: String,
     pub body_html: String,
-    pub internal: bool,
     pub created_at: String,
     pub reactions: Vec<ReactionView>,
     pub attachments: Vec<i64>,
@@ -423,8 +422,6 @@ pub struct NewComment {
     pub body: String,
     #[serde(default)]
     pub parent: Option<i64>,
-    #[serde(default)]
-    pub internal: bool,
     #[serde(default)]
     pub files: Vec<PathBuf>,
 }
@@ -1766,7 +1763,6 @@ impl Core {
                     .through(c.author.via.as_deref()),
                 body_html: html(&c.body),
                 body: c.body,
-                internal: c.internal,
                 created_at: c.created_at,
                 reactions: c
                     .reactions
@@ -1827,6 +1823,7 @@ impl Core {
         let events = thread
             .events
             .into_iter()
+            .filter(|e| !crate::card::repeats_a_comment(&e.kind, &e.detail))
             .map(|e| EventView {
                 said: said_of(&e.kind, &e.detail),
                 actor: (e.by.is_some() || e.actor_name.is_some()).then(|| {
@@ -2221,7 +2218,6 @@ impl Core {
             answers: None,
             client_uid: crate::client::uid(),
             body,
-            internal: comment.internal,
             parent: comment.parent,
         };
         self.with_space(&card.space, |merged, at| {

@@ -1530,7 +1530,7 @@ Item {
             const app = make([], 2560, 1440)
             const c = Backend.impl.state.cards.find(x => x.space === "juniper" && x.key === "BUG-12")
             Object.assign(c, { agent: agent, body: body, events: [], attachments: [] })
-            c.comments = comments.map((m, i) => ({ id: 9001 + i, parent: null, who: "noor", agent: m.agent, via: "", at: c.created, body: m.body, internal: false, reactions: [], attachments: [] }))
+            c.comments = comments.map((m, i) => ({ id: 9001 + i, parent: null, who: "noor", agent: m.agent, via: "", at: c.created, body: m.body, reactions: [], attachments: [] }))
             Nav.open("BUG-12", "juniper")
             tryVerify(() => Backend.card !== null && Backend.card.key === "BUG-12" && Backend.card.body === body, 5000)
             tryCompare(Backend.thread, "count", comments.length, 5000)
@@ -1616,7 +1616,7 @@ Item {
         function openTalked(args, w, h) {
             const app = make(args, w, h)
             const c = Backend.impl.state.cards.find(x => x.space === "juniper" && x.key === "BUG-12")
-            const said = (id, parent, minute) => ({ id: id, parent: parent, who: "noor", agent: false, via: "", at: "2026-12-01T10:" + minute + ":00.000Z", body: "Comment " + id + ". " + "It still happens on the last step. ".repeat(12), internal: false, reactions: [], attachments: [] })
+            const said = (id, parent, minute) => ({ id: id, parent: parent, who: "noor", agent: false, via: "", at: "2026-12-01T10:" + minute + ":00.000Z", body: "Comment " + id + ". " + "It still happens on the last step. ".repeat(12), reactions: [], attachments: [] })
             Backend.impl.state.nextId = 9200
             Object.assign(c, { events: [], attachments: [], comments: [said(9101, null, "01"), said(9102, null, "02"), said(9103, null, "03"), said(9104, 9101, "04"), said(9105, null, "05"), said(9106, 9101, "06")] })
             Nav.open("BUG-12", "juniper")
@@ -4046,13 +4046,14 @@ Item {
                 Nav.view = d.view
             tryVerify(() => Nav.pick(d.what) !== null, 5000, d.what)
             const field = Nav.pick(d.what)
+            const box = d.card ? field.frame : field
             const head = Nav.pick(d.card ? "detail:more" : d.door ? "door:email" : "search:field")
             const headAt = head.mapToItem(app, 0, 0).y
             field.forceActiveFocus()
             const cover = d.w > 1000 ? 428 : 336
             Nav.keyboardRect = Qt.rect(0, d.h - cover, d.w, cover)
-            tryVerify(() => bottomOf(field, app) <= d.h - cover, 5000, "the field clears the keyboard")
-            verify(bottomOf(field, app) > d.h - cover - (d.card ? 40 : 520), "the field sits near the keyboard")
+            tryVerify(() => bottomOf(box, app) <= d.h - cover, 5000, "the field clears the keyboard")
+            verify(bottomOf(box, app) > d.h - cover - (d.card ? 40 : 520), "the field sits near the keyboard")
             verify(field.mapToItem(app, 0, 0).y >= Nav.safeTop, "the field stays below the status bar")
             if (!d.door)
                 compare(head.mapToItem(app, 0, 0).y, headAt, "the rest keeps its place")

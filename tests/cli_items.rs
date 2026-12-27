@@ -350,9 +350,12 @@ fn full_thread() -> Value {
     t["attachments"] = json!([{"id": 41, "role": "screenshot", "name": "cart.png", "bytes": 2048}]);
     t["comments"] = json!([
         {"id": 31, "author": {"email": "ada@example.com", "name": "Ada Lovelace"}, "body": "Looking", "internal": true, "created_at": "2026-10-02T09:00:00.000Z", "attachments": [41], "reactions": [{"emoji": "👍", "count": 2, "mine": true}, {"emoji": "👀", "count": 1}]},
-        {"id": 32, "author": {"email": "linus@example.com", "name": "", "agent": true}, "body": "Thanks", "created_at": "2026-10-02T10:00:00.000Z"},
+        {"id": 32, "parent_id": 31, "author": {"email": "linus@example.com", "name": "", "agent": true}, "body": "Thanks", "created_at": "2026-10-02T10:00:00.000Z"},
     ]);
     t["events"] = json!([
+        {"actor": "linus@example.com", "kind": "comment", "detail": {"comment_id": 32}, "at": "2026-10-02T10:00:00.000Z"},
+        {"actor": "ada@example.com", "actor_name": "Ada Lovelace", "kind": "comment", "detail": {"comment_id": 31, "internal": true}, "at": "2026-10-02T09:00:00.000Z"},
+        {"actor": "ada@example.com", "actor_name": "Ada Lovelace", "kind": "attachment", "detail": {"comment_id": 31, "name": "cart.png"}, "at": "2026-10-02T09:00:01.000Z"},
         {"actor": "ada@example.com", "actor_name": "Ada Lovelace", "kind": "label", "detail": {"from": "Inbox", "to": "Doing"}, "at": "2026-10-02T09:05:00.000Z"},
         {"actor": "grace@example.com", "kind": "note", "detail": "plain words", "at": "2026-10-02T09:06:00.000Z"},
         {"actor": "alan@example.com", "actor_name": null, "by": {"name": null, "username": "alan.turing"}, "kind": "title", "detail": "renamed", "at": "2026-10-02T09:07:00.000Z"},
@@ -400,9 +403,10 @@ attachments
   41  screenshot  cart.png  2048 bytes
 
 2026-10-02 10:00 someone ✻
+replying to Ada Lovelace: Looking
 Thanks
 
-2026-10-02 09:00 Ada Lovelace  [internal]
+2026-10-02 09:00 Ada Lovelace
 Looking
   attachment 41
   reactions  👍 2 (you)  👀 1
@@ -678,22 +682,14 @@ fn comment_reads_standard_input_and_ties_its_files_to_the_comment() {
     let h = home("comment-full");
     std::fs::write(h.dir.join("trace.log"), "boom").unwrap();
     let out = h.p99_in(
-        &[
-            "card",
-            "comment",
-            "BUG-12",
-            "-",
-            "--internal",
-            "--attach",
-            "trace.log",
-        ],
+        &["card", "comment", "BUG-12", "-", "--attach", "trace.log"],
         "Seen it twice.\n",
     );
     out.ok();
-    assert_eq!(out.stdout, "commented on BUG-12 (internal)\n");
+    assert_eq!(out.stdout, "commented on BUG-12\n");
     let made = h.stub.call("POST", "/_p99/v1/cards/BUG-12/comments");
     assert_eq!(made.json()["body"], "Seen it twice.");
-    assert_eq!(made.json()["internal"], true);
+    assert!(made.json().get("internal").is_none());
     let file = &h.stub.under("PUT", "/_p99/v1/issues/12/attachments/")[0];
     assert_eq!(file.param("comment"), Some("31"));
     assert_eq!(file.param("host"), None);
@@ -711,7 +707,7 @@ fn comment_json_and_a_plain_public_comment() {
     assert_eq!(answer["comment"]["id"], 31);
     assert_eq!(answer["comment"]["body"], "Fixed on staging");
     let made = h.stub.call("POST", "/_p99/v1/cards/12/comments");
-    assert_eq!(made.json()["internal"], false);
+    assert!(made.json().get("internal").is_none());
     assert_eq!(made.param("host"), None);
     let plain = h.p99(&["card", "comment", "12", "Thanks"]);
     assert_eq!(plain.stdout, "commented on 12\n");

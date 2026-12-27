@@ -17,7 +17,7 @@ const CARD: &str = r#"{"key":"FTR-41","kind":"feature","project":"Catalog","stat
  "comments":4,
  "links":[{"ref":"pci#2700","note":"Catalog export","by":{"name":"Ada Lovelace","username":"ada","agent":true,"via":"pci"},"at":"2026-10-22T08:05:00.000Z"}]}"#;
 
-const COMMENT: &str = r#"{"id":9,"parent_id":null,"author":{"name":"Ada Lovelace","username":"ada","agent":true,"via":"pci"},"body":"Blocked on the mixer.","internal":false,"created_at":"2026-10-22T09:12:00.000Z","mentions":[]}"#;
+const COMMENT: &str = r#"{"id":9,"parent_id":null,"author":{"name":"Ada Lovelace","username":"ada","agent":true,"via":"pci"},"body":"Blocked on the mixer.","created_at":"2026-10-22T09:12:00.000Z","mentions":[]}"#;
 
 #[derive(Debug, Clone)]
 struct Seen {
@@ -746,7 +746,7 @@ fn card_comment_reads_stdin_and_answers_key_and_comment() {
     let file = config("comment", &worker.url);
     let out = p99(
         &file,
-        &["card", "comment", "FTR-41", "-", "--internal", "--json"],
+        &["card", "comment", "FTR-41", "-", "--json"],
         &[],
         Some("Blocked.\n"),
     );
@@ -758,11 +758,10 @@ fn card_comment_reads_stdin_and_answers_key_and_comment() {
     let seen = worker.last();
     assert_eq!(seen.path, "/v1/cards/FTR-41/comments");
     assert_eq!(seen.body["body"], "Blocked.");
-    assert_eq!(seen.body["internal"], true);
+    assert!(seen.body.get("internal").is_none());
     assert_eq!(seen.body["client_uid"].as_str().unwrap().len(), 36);
     let text = p99(&file, &["card", "comment", "FTR-41", "Seen."], &[], None);
     assert_eq!(text.stdout, "commented on FTR-41\n");
-    assert_eq!(worker.last().body["internal"], false);
 }
 
 #[test]

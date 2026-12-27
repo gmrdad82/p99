@@ -224,7 +224,7 @@ export function faceOf(person) {
 function wants(events) {
   const out = [];
   for (const e of events) {
-    if (!e || e.internal || typeof e.key !== "string") continue;
+    if (!e || typeof e.key !== "string") continue;
     const id = K.parseKey(e.key);
     if (id === null) continue;
     if (e.type === "comment" || e.type === "item" || e.type === "label" || e.type === "attachment") out.push({ e, id });
@@ -330,11 +330,11 @@ export async function planPushes(c, events) {
     ).bind(ids),
     DB.prepare(
       `SELECT ids.value AS item, h.email FROM json_each(?1) ids CROSS JOIN (SELECT DISTINCT email FROM devices) h
-       WHERE EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = ids.value AND cm.internal = 0 AND cm.to_agent IS NULL AND lower(cm.author_email) = h.email)
+       WHERE EXISTS (SELECT 1 FROM comments cm WHERE cm.item_id = ids.value AND cm.to_agent IS NULL AND lower(cm.author_email) = h.email)
           OR EXISTS (SELECT 1 FROM events ev WHERE ev.item_id = ids.value AND ev.kind = 'label' AND lower(ev.actor_email) = h.email AND json_extract(ev.detail_json, '$.auto') IS NULL)`,
     ).bind(ids),
     DB.prepare("SELECT username, name, avatar FROM people WHERE email = ?1").bind(me),
-    DB.prepare("SELECT id, body FROM comments WHERE internal = 0 AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(quoted)),
+    DB.prepare("SELECT id, body FROM comments WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(quoted)),
   ]);
   const items = new Map(listed.results.map((r) => [r.id, r]));
   const texts = new Map(commented.results.map((r) => [r.id, r.body]));

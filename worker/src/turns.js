@@ -96,7 +96,6 @@ export function answerTo(row, comments, email) {
       pending = [asked];
       continue;
     }
-    if (cm.internal && parent === null) continue;
     const whom = parent === null ? null : authors.get(parent);
     pending = whom && whom !== me ? pending.filter((p) => p.email !== whom || (p.id !== null && p.id > parent)) : [];
   }
@@ -619,11 +618,11 @@ export async function postBack(c, rawId) {
   return K.json(200, { turn: turnOut(moved ?? turn, c.actor.email), back: Boolean(moved) });
 }
 
-export async function mayComment(c, row, { answers = null, internal = false }) {
+export async function mayComment(c, row, { answers = null }) {
   if (answers !== null && (!Number.isSafeInteger(answers) || answers < 0)) K.fail(400, ANSWERS_RULE);
-  if (answers === null && (!c.actor.agent || internal)) return;
+  if (answers === null && !c.actor.agent) return;
   if (answers === null && !isLive(await talkStatement(c, row.id).first())) return;
-  const { results } = await c.env.DB.prepare("SELECT id, parent_id, author_email, author_agent, internal, to_agent, created_at FROM comments WHERE item_id = ?1 ORDER BY id").bind(row.id).all();
+  const { results } = await c.env.DB.prepare("SELECT id, parent_id, author_email, author_agent, to_agent, created_at FROM comments WHERE item_id = ?1 ORDER BY id").bind(row.id).all();
   const asked = answerTo(row, results, c.actor.email);
   if (answers !== null) {
     if (!asked || (asked.id ?? 0) !== answers) K.fail(409, MOVED_ON);

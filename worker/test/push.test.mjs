@@ -145,15 +145,14 @@ test("a comment tells the card's people and the mentioned, never the one who wro
   await register(DB, GRACE, 2);
   await register(DB, ALAN, 3);
   const c = context(DB, GRACE);
-  const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
+  const told = await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 11, mentions: ["alan"], reply_to: null }]);
   assert.deepEqual(said(told), [
     ["1", "Grace commented", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
     ["3", "Grace mentioned you", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
   ]);
   assert.deepEqual(told.map((m) => m.subtitle), ["Acme Studio · Checkout", "Acme Studio · Checkout"]);
-  const own = await planPushes(context(DB, ADAS_CLAUDE), [{ type: "comment", key: "BUG-1", internal: false, comment: 12, mentions: [], reply_to: "alan" }]);
+  const own = await planPushes(context(DB, ADAS_CLAUDE), [{ type: "comment", key: "BUG-1", comment: 12, mentions: [], reply_to: "alan" }]);
   assert.deepEqual(said(own), [["3", "Ada ✻ replied to you", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"]]);
-  assert.deepEqual(await planPushes(c, [{ type: "comment", key: "BUG-1", internal: true, comment: 13, mentions: ["alan"] }]), []);
 });
 
 test("a new card tells only the one it is for or mentions; a reaction tells the comment's author", async () => {
@@ -252,7 +251,7 @@ test("a self-linked space with no push key posts its banners to the shared sign-
     Response.json({ results: body.messages.map((m) => (m.token === token(3) ? { id: m.id, gone: true } : m.token === fcmToken(4) ? { id: m.id, refused: true } : { id: m.id, gone: false })), v: 1 }),
   );
   const c = { ...context(DB, GRACE, { ...env, CODE_PEPPER: "a-test-pepper-that-is-long-enough-0123456789" }), url: new URL("https://acme.example.com/_p99/cards") };
-  const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
+  const told = await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 11, mentions: ["alan"], reply_to: null }]);
   assert.deepEqual(told.map((m) => m.device.token).sort(), [token(1), token(3), fcmToken(4)].sort());
   let outcomes;
   await noOutside(async () => {
@@ -725,34 +724,25 @@ test("a person's face is their initials on their marble's colour", () => {
   assert.deepEqual(faceOf({ username: "johndoe" }), { initials: "?", colour: "#8a8f98" });
 });
 
-test("pushes carry the comment, the note or the card's words, never an internal comment's", async () => {
+test("pushes carry the comment, the note or the card's words", async () => {
   const { DB, db, card } = world();
   await register(DB, ADA, 1);
   await register(DB, ALAN, 3);
   db.prepare("UPDATE items SET due = '2026-12-21', mark = 'check' WHERE id = 1").run();
-  const note = (id, body, internal = 0) =>
-    db.prepare("INSERT INTO comments (id, item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at) VALUES (?, 1, ?, ?, '', 0, ?, ?, ?)").run(id, `c${id}`, GRACE.email, body, internal, AT);
+  const note = (id, body) =>
+    db.prepare("INSERT INTO comments (id, item_id, client_uid, author_email, author_name, author_manager, body, internal, created_at) VALUES (?, 1, ?, ?, '', 0, ?, 0, ?)").run(id, `c${id}`, GRACE.email, body, AT);
   note(20, "Can you **check** the totals, @alan?");
   note(21, "Works on _both_ phones.");
-  note(22, "SECRET internal plan", 1);
   const c = context(DB, GRACE);
-  assert.deepEqual(said(await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 20, mentions: ["alan"], reply_to: null }])), [
+  assert.deepEqual(said(await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 20, mentions: ["alan"], reply_to: null }])), [
     ["1", "Grace commented: Can you check the totals, @alan?", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
     ["3", "Grace mentioned you: Can you check the totals, @alan?", "BUG-1 · Card 1 title", "p99://card/acme/BUG-1"],
   ]);
   const marked = await planPushes(c, [
-    { type: "comment", key: "BUG-1", internal: false, comment: 21, mentions: [] },
+    { type: "comment", key: "BUG-1", comment: 21, mentions: [] },
     { type: "change", key: "BUG-1", what: ["mark"] },
   ]);
   assert.deepEqual([...new Set(marked.map((m) => m.body))], ["Grace marked it ✅: Works on both phones."]);
-  const moved = await planPushes(c, [
-    { type: "comment", key: "BUG-1", internal: true, comment: 22, mentions: [] },
-    { type: "label", key: "BUG-1", from: "In progress", to: "Validating" },
-  ]);
-  assert.deepEqual([...new Set(moved.map((m) => m.body))], ["Grace moved it from In progress to Validating"]);
-  const sneaky = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 22, mentions: ["alan"] }]);
-  assert.deepEqual([...new Set(sneaky.map((m) => m.body))].sort(), ["Grace commented", "Grace mentioned you"]);
-  for (const m of [...marked, ...moved, ...sneaky]) assert.equal(JSON.stringify([fcmPayloadOf(m), payloadOf(m)]).includes("SECRET"), false);
   const due = await planPushes(c, [{ type: "change", key: "BUG-1", what: ["due"], due: "2026-12-21" }]);
   assert.deepEqual([...new Set(due.map((m) => [m.body, m.channel, m.kind].join("|")))], ["Grace set it due tomorrow|due|due"]);
   card(6, GRACE.email, 2, ADA.email, "Totals are off by one.\nSee the receipt.");
@@ -967,7 +957,7 @@ test("a self-linked space with no push key posts only the phones of people the s
     assert.deepEqual([calls[0].path, calls[0].auth, calls[0].handle], ["/id/link/seats", `Bearer ${LINK_KEY}`, "acme"], "the list of who accepted comes with the member-list call, signed with the link key");
     assert.deepEqual([...(await linkAccepted(c.env)).emails], [ADA.email], "only e-mails the space itself sent are kept");
 
-    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
+    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 11, mentions: ["alan"], reply_to: null }]);
     assert.deepEqual(told.map((m) => m.device.token).sort(), [token(1), token(3), fcmToken(4)].sort());
     const first = await deliver(c.env, told, start + 1000);
     assert.equal(asks(calls), 2, "Alan isn't among them, so the space asks once more");
@@ -1010,7 +1000,7 @@ test("a space that asked who accepted 200 times in a day asks once in 15 minutes
   const start = Date.parse(AT);
   await noOutside(async () => {
     await syncSeats(c.env, { at: start });
-    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", internal: false, comment: 11, mentions: ["alan"], reply_to: null }]);
+    const told = await planPushes(c, [{ type: "comment", key: "BUG-1", comment: 11, mentions: ["alan"], reply_to: null }]);
     assert.equal(told.length, 2);
     calls.length = 0;
     for (let n = 1; n <= ACCEPTED_ASKS_PER_DAY + 5; n++) await deliver(c.env, told, start + n * 1000);

@@ -2191,7 +2191,7 @@ QtObject {
         return {
             key: "c" + c.id, type: "comment", id: c.id, parent: c.parent === null || c.parent === undefined ? 0 : c.parent, depth: depth,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
-            at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(read.text)), internal: !!c.internal,
+            at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(read.text)),
             files: JSON.stringify(filesIn(c, read.ids)), reactions: JSON.stringify(c.reactions || []), said: "", to: "", talk: ""
         }
     }
@@ -2282,7 +2282,7 @@ QtObject {
         return {
             key: "e" + i + "-" + e.at, type: "event", id: 0, parent: 0, depth: 0,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
-            at: e.at || "", body: "", blocks: "[]", files: "[]", internal: false, reactions: "[]", said: e.said || "", to: "", talk: ""
+            at: e.at || "", body: "", blocks: "[]", files: "[]", reactions: "[]", said: e.said || "", to: "", talk: ""
         }
     }
 
@@ -2362,9 +2362,9 @@ QtObject {
         }, err => fail(err))
     }
 
-    function comment(key, body, parent, internal, done, refused, files) {
+    function comment(key, body, parent, done, refused, files) {
         const r = ref(key)
-        const said = { body: body, parent: parent > 0 ? parent : null, internal: !!internal }
+        const said = { body: body, parent: parent > 0 ? parent : null }
         if (files && files.length)
             said.files = files
         const about = "clips " + r.space + "/" + r.key

@@ -1254,6 +1254,7 @@ pub fn convert(issue: &Value, rules: &Rules) -> Result<Card, String> {
     let description = with_notes(md.doc(&f["description"]), &dir);
     let mut comment_records = Vec::new();
     let mut comment_files: HashMap<String, String> = HashMap::new();
+    let mut restricted = Vec::new();
     for c in issue["comments"].as_array().into_iter().flatten() {
         let id = match &c["id"] {
             Value::String(s) => s.clone(),
@@ -1263,6 +1264,14 @@ pub fn convert(issue: &Value, rules: &Rules) -> Result<Card, String> {
         let mut cm = Markdown::new(&rules.people);
         let body = cm.doc(&c["body"]);
         if body.trim().is_empty() {
+            continue;
+        }
+        if !c["visibility"].is_null() {
+            let (_, name) = rules.people.who(&c["author"]);
+            restricted.push((
+                format!("a comment by {name}"),
+                format!("shown to some people only in Jira; still in Jira, and in the cache at {project}/{key}/issue.json"),
+            ));
             continue;
         }
         let uid = format!("jira-c{id}");
@@ -1279,7 +1288,6 @@ pub fn convert(issue: &Value, rules: &Rules) -> Result<Card, String> {
             "type": "comment", "item": "", "uid": uid,
             "author": {"email": email, "name": name, "agent": false},
             "body": cut(&body, BODY_CHARS, &tail),
-            "internal": !c["visibility"].is_null(),
             "created_at": created,
         }));
     }
@@ -1334,7 +1342,6 @@ pub fn convert(issue: &Value, rules: &Rules) -> Result<Card, String> {
             "comment": comment, "role": "file", "mark": null, "name": name.trim(),
             "content_type": kind,
             "file": format!("{project}/{key}/attachments/{stored}"),
-            "internal": false,
             "created_at": stamp_of(&att["created"]),
         }));
     }
@@ -1351,6 +1358,13 @@ pub fn convert(issue: &Value, rules: &Rules) -> Result<Card, String> {
         for (name, why) in &left_out {
             extra.push_str(&format!("- {name} ({why})\n"));
         }
+    }
+    if !restricted.is_empty() {
+        extra.push_str("\n\nComments kept outside P99:\n");
+        for (name, why) in &restricted {
+            extra.push_str(&format!("- {name} ({why})\n"));
+        }
+        left_out.extend(restricted);
     }
     let room = BODY_CHARS.saturating_sub(head.chars().count() + extra.chars().count() + 4);
     let tail = format!(
@@ -2005,7 +2019,7 @@ mod tests {
                 {"id": "100", "author": {"accountId": "557058:other"}, "created": "2025-03-01T12:00:00.000+0100",
                  "body": doc(vec![json!({"type": "mediaSingle", "content": [{"type": "media", "attrs": {"alt": "receipt.png"}}]})])},
                 {"id": "101", "author": {"emailAddress": "grace@example.com", "displayName": "Grace Hopper"}, "created": "2025-03-01T13:00:00.000+0000",
-                 "body": doc(vec![]), "visibility": {"type": "role", "value": "Developers"}},
+                 "body": doc(vec![para(vec![text("For the developers only.")])]), "visibility": {"type": "role", "value": "Developers"}},
             ],
         });
         let rules = Rules {
@@ -2030,7 +2044,13 @@ mod tests {
             body.contains("Files kept outside P99:\n- dump.sql (not in the cache; still in Jira, and in the cache at "),
             "{body}"
         );
-        assert!(body.ends_with("14_dump.sql)"), "{body}");
+        assert!(body.contains("14_dump.sql)"), "{body}");
+        assert!(
+            body.contains("Comments kept outside P99:\n- a comment by Grace Hopper (shown to some people only in Jira; "),
+            "{body}"
+        );
+        assert!(!body.contains("For the developers only."), "{body}");
+        assert_eq!(c.left_out.len(), 2);
         assert!(
             !body.contains("tool.exe") && !body.contains("logo.svg"),
             "{body}"

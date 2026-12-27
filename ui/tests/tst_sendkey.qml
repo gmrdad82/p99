@@ -53,7 +53,7 @@ Item {
         }
 
         function hintOf(area) {
-            for (const c of area.children)
+            for (const c of (area.frame || area).children)
                 if (c.objectName === "send-hint")
                     return c
             return null
@@ -80,10 +80,11 @@ Item {
             compare(hint.text, "Ctrl+Enter to " + verb)
             verify(!/\b(check|cross)\b/i.test(hint.text))
             const p = hint.mapToItem(area, 0, 0)
-            verify(p.x + hint.width <= area.width, verb + " sits inside the box")
-            verify(p.y + hint.height <= area.height, verb + " sits inside the box")
-            if (area.beside)
-                verify(area.rightPadding >= area.padding + hint.width, verb + ": typed text stops before the hint")
+            const q = hint.mapToItem(area.frame, 0, 0)
+            verify(q.x + hint.width <= area.frame.width, verb + " sits inside the box")
+            verify(q.y + hint.height <= area.frame.height, verb + " sits inside the box")
+            if (area.framed)
+                verify(p.y >= area.parent.parent.mapToItem(area, 0, 0).y + area.parent.parent.height, verb + ": typed text stops above the hint")
             else
                 verify(area.bottomPadding >= area.padding + hint.height, verb + ": typed text stops above the hint")
             Theme.platform = "osx"

@@ -242,7 +242,6 @@ impl World {
                         "client_uid": body["client_uid"],
                         "author": {"email": "ada@example.com", "name": "Ada Lovelace", "manager": true},
                         "body": body["body"],
-                        "internal": body["internal"],
                         "created_at": AT,
                     }),
                 )
@@ -258,7 +257,6 @@ impl World {
                             "id": 31,
                             "author": {"name": "Ada Lovelace", "username": "ada.lovelace"},
                             "body": body["body"],
-                            "internal": body["internal"],
                             "created_at": AT,
                         },
                     }),

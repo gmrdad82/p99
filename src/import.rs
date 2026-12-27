@@ -314,6 +314,13 @@ fn check_item(value: &Value) -> Result<i64, String> {
     Ok(id)
 }
 
+fn no_private(value: &Value) -> Result<(), String> {
+    match flag(value, "internal")? {
+        true => Err("private notes are gone: leave internal out to bring it as an ordinary comment, or leave the line out".to_owned()),
+        false => Ok(()),
+    }
+}
+
 fn check_comment(value: &Value) -> Result<(), String> {
     item_ref(value, "item")?;
     person(value, "author")?;
@@ -321,7 +328,7 @@ fn check_comment(value: &Value) -> Result<(), String> {
     if body.trim().is_empty() || body.chars().count() > BODY_CHARS {
         return Err(format!("body must be 1 to {BODY_CHARS} characters"));
     }
-    flag(value, "internal")?;
+    no_private(value)?;
     stamp(value, "created_at", true)
 }
 
@@ -370,7 +377,7 @@ fn check_attachment(value: &Value, dir: &Path) -> Result<(), String> {
     if need(value, "content_type")?.trim().is_empty() {
         return Err("content_type must be the file's media type, such as image/png".to_owned());
     }
-    flag(value, "internal")?;
+    no_private(value)?;
     stamp(value, "created_at", false)?;
     let path = bundle_file(dir, value)?;
     let size = std::fs::metadata(&path)
@@ -559,10 +566,6 @@ fn upload(client: &Client, scope: &Scope, dir: &Path, record: &Record) -> Result
             v.get("mark").and_then(Value::as_u64).map(|m| m.to_string()),
         ),
         ("name", Some(name)),
-        (
-            "internal",
-            Some(if flag(v, "internal")? { "1" } else { "0" }.to_owned()),
-        ),
         ("created_at", owned("created_at")),
     ];
     let uid = need(v, "uid")?;
@@ -1119,6 +1122,11 @@ mod tests {
                     Some(json!("no")),
                     "internal must be true or false",
                 ),
+                (
+                    "internal",
+                    Some(json!(true)),
+                    "private notes are gone: leave internal out to bring it as an ordinary comment, or leave the line out",
+                ),
                 ("created_at", None, CREATED),
                 ("uid", None, "uid is required and must be text"),
                 (
@@ -1201,6 +1209,11 @@ mod tests {
                 "content_type must be the file's media type, such as image/png",
             ),
             ("internal", Some(json!(1)), "internal must be true or false"),
+            (
+                "internal",
+                Some(json!(true)),
+                "private notes are gone: leave internal out to bring it as an ordinary comment, or leave the line out",
+            ),
             ("created_at", Some(json!("x")), CREATED),
             ("file", None, "file is required and must be text"),
             (

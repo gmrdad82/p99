@@ -77,7 +77,6 @@ export const SAID = {
     "no such avatar": "That picture is gone.",
     "no such route": "This space needs an update. Ask its owner to run p99 deploy.",
     "the lanes are the space's; only a code of the whole space renames one": "Lanes belong to the whole space. Only someone who reaches the whole space can rename one.",
-    "an internal note needs a code that reaches this card's project": "Only people in this card's project can write an internal note.",
     "nobody revokes their own code; another Owner can": "You can't remove your own access. Ask another Owner.",
     "this person has signed in; revoke the code instead": "This person has already signed in. Remove their access instead.",
     "this needs a person; set your e-mail in the config": "This needs your e-mail. Add it in Settings and try again.",

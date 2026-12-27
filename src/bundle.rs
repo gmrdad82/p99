@@ -226,11 +226,12 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0061_icons.sql"),
     migration!("0062_places.sql"),
     migration!("0063_asks_end.sql"),
+    migration!("0064_private_notes_gone.sql"),
 ];
 
 pub const GATED: &[&str] = &[
     "0004", "0011", "0012", "0013", "0016", "0017", "0018", "0020", "0023", "0024", "0025", "0028",
-    "0029", "0033", "0036", "0042", "0047", "0055", "0062",
+    "0029", "0033", "0036", "0042", "0047", "0055", "0062", "0064",
 ];
 
 pub const STORE_MAIN: &str = "door.js";

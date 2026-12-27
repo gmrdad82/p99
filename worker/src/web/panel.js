@@ -147,7 +147,6 @@ const WORDS = {
   shot_screenshot: "Screen",
   shot_page: "Whole page",
   shot_region: "Area {n}",
-  internal: "internal note",
   comment_label: "Reply",
   comment_hint: "Write a comment",
   comment_files: "Files",
@@ -160,7 +159,6 @@ const WORDS = {
   reply_gone: "replying to a deleted comment",
   reply_cancel: "Cancel the reply",
   mention_list: "People",
-  internal_note: "Internal note (not mailed to whoever filed the card)",
   manage: "Manage",
   assignee: "Assignee",
   nobody: "Unassigned",
@@ -2003,7 +2001,7 @@ function thread(t) {
     edit ? attachBox(i) : null,
     h("h3", { class: "p99-discussion" }, h("span", { text: say("comments", { count: (t.comments || []).length }, (t.comments || []).length) }), orderPick()),
     h("ol", { class: "p99-thread" }, entries(t, byId, mine)),
-    commentForm(i, edit, t));
+    commentForm(i, t));
   watchTurns(t);
   const details = edit ? drafts.get(draftId(i.key)).details : undefined;
   if (details !== undefined) editDetails(i, card, details);
@@ -2261,8 +2259,7 @@ function editDetails(i, view, typed) {
   grow();
   field.focus();
 }
-const CLIP = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" d="M15.6 9.2L10 14.8A3.7 3.7 0 0 1 4.8 9.6L10.9 3.5A2.5 2.5 0 0 1 14.4 7L8.6 12.8A1.2 1.2 0 0 1 6.9 11.1L12 6"/></svg>';
-const LOCK = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M5.4 9H14.6A1.2 1.2 0 0 1 15.8 10.2V15.6A1.2 1.2 0 0 1 14.6 16.8H5.4A1.2 1.2 0 0 1 4.2 15.6V10.2A1.2 1.2 0 0 1 5.4 9ZM6.9 9V6.3A3.1 3.1 0 0 1 13.1 6.3V9"/></svg>';
+const CLIP = `<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" d="${look.icons.paperclip.line}"/></svg>`;
 const SHIP = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" d="M10 16V4.4M5 9.2L10 4.2L15 9.2"/></svg>';
 function clip() {
   const e = h("span", { class: "p99-clip-i", "aria-hidden": "true" });
@@ -2557,8 +2554,8 @@ function entries(t, byId, mine) {
       const self = !!(me && c.author && c.author.email && me.email && c.author.email.toLowerCase() === me.email.toLowerCase());
       const { files, text } = heldBy(c, byId);
       const parent = c.parent_id == null ? null : said.get(c.parent_id) || false;
-      return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-internal": !!c.internal, "data-mine": self, "data-owner": ownerSaid(c.author) },
-        h("p", { class: "p99-meta" }, faced(o.fields ? faceOf(c.author) : disc(c.author, 22), c.author), h("b", null, named(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), c.internal ? h("span", { class: "p99-internal", text: say("internal") }) : null, h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
+      return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-mine": self, "data-owner": ownerSaid(c.author) },
+        h("p", { class: "p99-meta" }, faced(o.fields ? faceOf(c.author) : disc(c.author, 22), c.author), h("b", null, named(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
         parent === null ? null : quoted(parent, c.parent_id),
         text ? h("div", { class: "p99-body", onclick: noteTap(files) }, chips(markdown(text, document, byId, !!(c.author && c.author.agent)), c.mentions)) : null,
         noteFiles(files),
@@ -2670,7 +2667,6 @@ function replying(form, c) {
   if (was) was.remove();
   if (!c) return;
   form.querySelector(".p99-gate").after(h("p", { class: "p99-replying" }, h("span", { text: say("replying_to", { who: nameOf(c.author) }) + ": " + excerpt(c.body) }), h("button", { type: "button", class: "p99-unreply", "aria-label": say("reply_cancel"), title: say("reply_cancel"), text: "×", onclick: () => { replying(form, null); if (form.p99Keep) form.p99Keep(); form.elements.body.focus(); } })));
-  if (c.internal && form.elements.internal) form.elements.internal.checked = true;
 }
 const AT = /(^|[^a-z0-9_.@-])@([a-z0-9][a-z0-9._-]{1,28}[a-z0-9])(?![a-z0-9_-])/gi;
 function chips(node, list) {
@@ -2803,7 +2799,7 @@ function takeFiles(form, target, input, list, count, after) {
   });
   return add;
 }
-function commentForm(i, manager, t) {
+function commentForm(i, t) {
   const send = h("button", { type: "submit", class: "p99-ship", title: say("comment_send") });
   send.innerHTML = SHIP;
   send.append(h("span", { class: "p99-sr", text: say("comment_send") }));
@@ -2812,11 +2808,9 @@ function commentForm(i, manager, t) {
     gate(t),
     h("ul", { class: "p99-file-list" }),
     h("div", { class: "p99-compose" },
-      manager ? toolLabel("p99-lock", LOCK, h("input", { type: "checkbox", name: "internal" }), say("internal_note")) : null,
       toolLabel("p99-clip", CLIP, input, say("comment_files")),
       h("label", { class: "p99-field" }, h("span", { class: "p99-sr", text: say("comment_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "1", placeholder: say("comment_hint") }), "comment")),
       send),
-    manager ? h("p", { class: "p99-lock-said", "aria-hidden": "true", text: say("internal_note") }) : null,
     statusLine());
   const pending = (form.p99Files = []);
   const add = takeFiles(form, form, input, pending, () => pending.length, () => form.p99Keep && form.p99Keep());
@@ -2825,16 +2819,14 @@ function commentForm(i, manager, t) {
   const kept = drafts.get(id);
   if (kept.comment) form.elements.body.value = kept.comment;
   if (kept.reply) replying(form, kept.reply);
-  if (form.elements.internal && kept.internal !== undefined) form.elements.internal.checked = kept.internal;
   if (kept.files) add(kept.files);
   const keep = () => {
     const files = pending.map((f) => f.file);
-    const body = form.elements.body.value, c = form.p99Reply, some = !!(body || files.length || c);
+    const body = form.elements.body.value, c = form.p99Reply;
     drafts.put(id, {
       comment: body || undefined,
-      internal: some && form.elements.internal ? form.elements.internal.checked : undefined,
       files: files.length ? files : undefined,
-      reply: c ? { id: c.id, body: c.body, internal: c.internal, author: c.author && { username: c.author.username, name: c.author.name } } : undefined,
+      reply: c ? { id: c.id, body: c.body, author: c.author && { username: c.author.username, name: c.author.name } } : undefined,
     });
   };
   form.addEventListener("input", keep);
@@ -2853,9 +2845,8 @@ function submitComment(form, key) {
   form.p99Busy = true;
   form.p99Uid = form.p99Uid || uid();
   status(form, say("sending"));
-  const internal = form.elements.internal ? form.elements.internal.checked : false;
   const made = form.p99Comment ? Promise.resolve(form.p99Comment) : retrying(() =>
-    call("POST", "/issues/" + enc(key) + "/comments", JSON.stringify({ client_uid: form.p99Uid, body, internal, parent: form.p99Reply ? form.p99Reply.id : undefined })));
+    call("POST", "/issues/" + enc(key) + "/comments", JSON.stringify({ client_uid: form.p99Uid, body, parent: form.p99Reply ? form.p99Reply.id : undefined })));
   pressing(send, () => made.then((res) => {
     form.p99Comment = res;
     const items = files.map((f) => ({ uid: f.uid, role: "file", name: f.file.name || "file", blob: f.file, comment: res.id, done: f.done, dead: f.dead, err: f.err, ref: f }));
@@ -2866,12 +2857,11 @@ function submitComment(form, key) {
         status(form, refused(failed).trim() || say("upload_failed", { name: failed[0].name }), failed.some((x) => !x.dead) ? () => submitComment(form, key) : null);
         return;
       }
-      drafts.put(draftId(key), { comment: undefined, internal: undefined, files: undefined, reply: undefined });
+      drafts.put(draftId(key), { comment: undefined, files: undefined, reply: undefined });
       form.p99Uid = form.p99Comment = null;
       files.length = 0;
       form.elements.body.value = "";
       replying(form, null);
-      if (form.elements.internal) form.elements.internal.checked = false;
       clear(form.querySelector(".p99-file-list"));
       status(form, "");
       if (o.refresh) o.refresh();

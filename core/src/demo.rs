@@ -166,7 +166,6 @@ struct CommentRow {
     agent: bool,
     ago: i64,
     body: String,
-    internal: bool,
     #[serde(default)]
     reactions: Vec<ReactionView>,
 }
@@ -344,7 +343,6 @@ pub struct Said {
     pub agent: bool,
     pub at: String,
     pub body: String,
-    pub internal: bool,
     pub reactions: Vec<ReactionView>,
     pub files: Vec<i64>,
 }
@@ -496,7 +494,6 @@ impl State {
                         agent: c.agent,
                         at: clock.ago(c.ago),
                         body: c.body.clone(),
-                        internal: c.internal,
                         reactions: c
                             .reactions
                             .iter()
@@ -1256,7 +1253,6 @@ impl Demo {
                     author: self.person(&state, &m.who, m.agent),
                     body: m.body.clone(),
                     body_html: crate::api::html(&m.body),
-                    internal: m.internal,
                     created_at: m.at.clone(),
                     reactions: m.reactions.clone(),
                     attachments: m.files.clone(),
@@ -1279,6 +1275,7 @@ impl Demo {
             events: c
                 .events
                 .iter()
+                .filter(|e| !crate::card::repeats_a_comment(&e.kind, &e.detail))
                 .map(|e| EventView {
                     kind: e.kind.clone(),
                     actor: Some(self.person(&state, &e.who, e.agent)),
@@ -2032,7 +2029,6 @@ impl Demo {
                     agent: false,
                     at: stamp.clone(),
                     body: note.to_owned(),
-                    internal: false,
                     reactions: Vec::new(),
                     files: Vec::new(),
                 };
@@ -2064,7 +2060,6 @@ impl Demo {
                 agent: false,
                 at: stamp.clone(),
                 body: body.to_owned(),
-                internal: comment.internal,
                 reactions: Vec::new(),
                 files: Vec::new(),
             };
@@ -2352,7 +2347,6 @@ impl Demo {
                 agent: false,
                 at: stamp,
                 body,
-                internal: false,
                 reactions: Vec::new(),
                 files: Vec::new(),
             };

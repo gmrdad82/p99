@@ -415,8 +415,6 @@ pub struct Comment {
     #[serde(default, deserialize_with = "lenient")]
     pub body: String,
     #[serde(default, deserialize_with = "lenient")]
-    pub internal: bool,
-    #[serde(default, deserialize_with = "lenient")]
     pub created_at: String,
     #[serde(default, deserialize_with = "lenient")]
     pub attachments: Vec<i64>,
@@ -1835,7 +1833,7 @@ mod tests {
         let thread: Thread = serde_json::from_value(serde_json::json!({
             "issue": {"id": 3, "key": "BUG-3", "kind": "bug", "title": "T", "assignee": null,
                       "body": null, "marks": null, "commits": null, "github": null, "merged": null},
-            "comments": [{"id": 1, "author": null, "body": null, "internal": null, "attachments": null}],
+            "comments": [{"id": 1, "author": null, "body": null, "attachments": null}],
             "attachments": null,
             "events": [{"actor": null, "kind": null, "detail": null, "at": null}],
             "people": null

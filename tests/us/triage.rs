@@ -15,7 +15,6 @@ fn us_triage_002_p99_card_comment_ties_its_files_to_the_comment() {
             "comment",
             "BUG-12",
             "-",
-            "--internal",
             "--attach",
             "trace.log",
             "--attach",
@@ -25,10 +24,10 @@ fn us_triage_002_p99_card_comment_ties_its_files_to_the_comment() {
     );
     out.ok();
     assert!(out.stderr.is_empty(), "{}", out.stderr);
-    assert_eq!(out.stdout, "commented on BUG-12 (internal)\n");
+    assert_eq!(out.stdout, "commented on BUG-12\n");
     let made = h.stub.call("POST", "/_p99/v1/cards/BUG-12/comments");
     assert_eq!(made.json()["body"], "Seen it twice.");
-    assert_eq!(made.json()["internal"], true);
+    assert!(made.json().get("internal").is_none());
     let files = h.stub.under("PUT", "/_p99/v1/issues/12/attachments/");
     assert_eq!(files.len(), 2, "each file follows the comment once");
     assert!(files.iter().all(|f| f.param("comment") == Some("31")));

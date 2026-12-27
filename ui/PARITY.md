@@ -103,7 +103,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Lane, assignee, due (clear inside the pill) | meta rows | done |
 | Mark note | under the meta rows | done |
 | Markdown, tables included | `MdView` | done |
-| Comments and changes, replies, internal comments, reactions, mentions | | done |
+| Comments and changes, replies, reactions, mentions | | done |
 | Attachments: picker, viewer, Android `content://` | | done |
 | Links to commits and landings, add a link | | done |
 | Duplicate of, merge, delete with the typed key | … menu | done |

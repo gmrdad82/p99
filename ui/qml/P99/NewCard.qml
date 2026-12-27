@@ -173,7 +173,7 @@ Rectangle {
             Row {
                 Layout.topMargin: 6
                 spacing: Theme.gap
-                Btn { look: "plain"; glyph: "clip"; text: "Attach files"; onClicked: picker.open() }
+                Btn { look: "plain"; glyph: "paperclip"; text: "Attach files"; onClicked: picker.open() }
                 Words { text: form.files.length ? form.files.length + (form.files.length === 1 ? " file" : " files") : ""; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
             }
 

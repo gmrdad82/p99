@@ -99,9 +99,9 @@ test("anything outside the five is refused and nothing is written", async () => 
   assert.equal(count(db, "SELECT count(*) AS n FROM items WHERE updated_at <> ?", AT), 0);
 });
 
-test("a comment of another card, a missing one, or an internal note seen from outside is no such comment", async () => {
+test("a comment of another card or a missing one is no such comment", async () => {
   const { db, DB } = world();
-  for (const [id, extra] of [["12", {}], ["99", {}], ["x", {}], ["13", { outsider: true }]]) {
+  for (const [id, extra] of [["12", {}], ["99", {}], ["x", {}]]) {
     const refused = await answer(putReaction(context(DB, GRACE, extra), "BUG-1", id, emoji("👀")));
     assert.equal(refused.status, 404, id);
     assert.equal(refused.body.message, "no such comment on this card");
@@ -115,7 +115,7 @@ test("the live event names the comment's author and who reacted, with the counts
   const { DB } = world();
   const ada = context(DB, ADA);
   await answer(putReaction(ada, "BUG-1", "10", emoji("✅")));
-  assert.deepEqual(ada.pushes, [{ type: "reaction", key: "BUG-1", internal: false, comment: 10, emoji: "✅", on: true, count: 1, author: "grace", reactor: "ada", reactions: [{ emoji: "✅", count: 1 }] }]);
+  assert.deepEqual(ada.pushes, [{ type: "reaction", key: "BUG-1", comment: 10, emoji: "✅", on: true, count: 1, author: "grace", reactor: "ada", reactions: [{ emoji: "✅", count: 1 }] }]);
   const repeat = context(DB, ADA);
   await answer(putReaction(repeat, "BUG-1", "10", emoji("✅")));
   await answer(deleteReaction(repeat, "BUG-1", "10", emoji("🎉")));
@@ -123,9 +123,6 @@ test("the live event names the comment's author and who reacted, with the counts
   const own = context(DB, ADAS_CLAUDE);
   await answer(putReaction(own, "BUG-1", "11", emoji("👍")));
   assert.equal(own.pushes[0].author, own.pushes[0].reactor, "a reaction to your own comment, even by your Claude, names you twice so it notifies nobody");
-  const internal = context(DB, GRACE);
-  await answer(putReaction(internal, "BUG-1", "13", emoji("👀")));
-  assert.equal(internal.pushes[0].internal, true, "a reaction to an internal note stays internal");
 });
 
 test("a reaction puts the card in nobody's waiting, writes no event and leaves the card unread for no one", async () => {

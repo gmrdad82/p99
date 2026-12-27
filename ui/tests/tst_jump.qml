@@ -358,7 +358,7 @@ Item {
 
         function test_kind_comment() {
             const r = inPlace(c => {
-                c.comments.push({ id: 9900, parent: null, who: "noor", agent: true, at: Backend.impl.stamp(), body: "From outside", internal: false, reactions: [], attachments: [] })
+                c.comments.push({ id: 9900, parent: null, who: "noor", agent: true, at: Backend.impl.stamp(), body: "From outside", reactions: [], attachments: [] })
                 c.last = { who: "noor", at: Backend.impl.stamp(), agent: true, what: "commented" }
             }, x => x.lastWhat === "commented" && x.lastWho === "noor")
             fixed(r.fr, r.s.shown.map(x => x.key))
@@ -639,7 +639,7 @@ Item {
             const y = spot()
             const list = listOf("wide", 0)
             const fr = film([list], () => {
-                edit("BUG-12", c => c.comments.push({ id: 9901, parent: null, who: "noor", agent: true, at: Backend.impl.stamp(), body: "From **outside**", internal: false, reactions: [], attachments: [] }))
+                edit("BUG-12", c => c.comments.push({ id: 9901, parent: null, who: "noor", agent: true, at: Backend.impl.stamp(), body: "From **outside**", reactions: [], attachments: [] }))
                 edit(Backend.lanes[0].get(1).key, c => c.title = "Edited outside while a card is open")
             })
             tryVerify(() => Backend.thread.count > 0 && Backend.cardData.comments.some(m => m.body === "From **outside**"), 5000)
