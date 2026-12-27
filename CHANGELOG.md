@@ -6,6 +6,7 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 - The top bar shows the logo of every space, side by side. Press one to see only that space, press it again to see them all. The words "All spaces / Board" are gone.
 - With a project chosen, the row of people and the filter show only the people who can open that project. A filter on anyone else is cleared, so it can't leave the board empty.
+- The page where you let Claude or ChatGPT in shows each space's own logo.
 
 ## Linux 1.7.57
 
