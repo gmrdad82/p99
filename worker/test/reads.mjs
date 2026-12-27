@@ -66,6 +66,9 @@ export const BOUNDS = {
   "read a card (hub, issues)": 120,
   "open a card (web)": 600,
   "search (board done q)": 9000,
+  "search one project (web)": 9000,
+  "search two projects (web)": 9000,
+  "search three projects (web)": 9000,
   "search (CLI list q)": 800,
   "waiting list (CLI)": 3200,
   "waiting list again (CLI, warm)": 20,
@@ -430,6 +433,9 @@ export async function measure(port) {
   const wb = await note("open the board (web, cold)", () => web("GET", "/_p99/api/board?done=50"));
   await note("open the board (web, warm)", () => web("GET", "/_p99/api/board?done=50"));
   await note("idle sync (web board, 304)", () => web("GET", "/_p99/api/board?done=50", { headers: { "if-none-match": wb.etag ?? "" } }));
+  for (const [names, many] of [[["Alpha"], "one project"], [["Alpha", "Beta"], "two projects"], [PROJECTS, "three projects"]]) {
+    await note(`search ${many} (web)`, () => web("GET", "/_p99/api/board?done=200&q=kalomi" + names.map((name) => `&project=${name}`).join("")));
+  }
   await note("open a card (web)", () => web("GET", `/_p99/api/cards/${real}`));
   await note("waiting list (web)", () => web("GET", "/_p99/api/cards/waiting"));
   await note("stream ticket (web)", () => web("POST", "/_p99/api/stream-ticket", { body: {} }));

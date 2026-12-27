@@ -1,5 +1,5 @@
 import look, { FOCUS_CSS, PROJECT_CSS, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, dropdown, dropStyle, faceMenu, codeFontPref, fontPref, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, lookPref, pages, pressed, pressing, projectTint, seg, square, tintOf, withArchive, tracked, overOf, whyOf } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { MOST_PROJECTS, PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, dropdown, dropStyle, faceMenu, codeFontPref, fontPref, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, lookPref, pages, pressed, pressing, projectTint, seg, square, tintOf, withArchive, tracked, overOf, whyOf } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { saver as autosave } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
@@ -93,7 +93,7 @@ const K = pages({
   version: V,
   board: BOARD,
   dismiss: WORDS.dismiss,
-  project: () => S.pick,
+  project: () => S.pick || [],
   home: () => HOME,
   card: () => !!pathKey(),
   shared: FOCUS_CSS + PROJECT_CSS,
@@ -156,7 +156,10 @@ function api(method, path, body, type) {
 }
 
 function boardCall(method, path, body) {
-  if (method === "GET" && /^\/board\?/.test(path)) return keptBoard(path);
+  if (method === "GET" && /^\/board\?/.test(path)) return keptBoard(path).then((d) => {
+    if (d && Array.isArray(d.archived)) for (const p of projects()) p.archived = d.archived.includes(p.name);
+    return d;
+  });
   return call(method, at(path), body).catch((e) => {
     signedOut(e);
     throw e;
@@ -294,7 +297,7 @@ function repaintHead() {
 function paintSub() {
   const sub = S.head && S.head.querySelector(".app-sub");
   if (!sub) return;
-  const name = root.dataset.screen === "board" ? picked() : "";
+  const name = root.dataset.screen === "board" ? picked().join(", ") : "";
   const stats = S.stats;
   const counted = (n, one, many) => n + " " + (n === 1 ? one : many);
   const text = name ? say("in_project", { name }) : stats ? counted(stats.projects, SAID.project, SAID.projects) + " · " + counted(stats.people, SAID.person, SAID.persons) : "";
@@ -575,15 +578,16 @@ function leave() {
 
 function picked() {
   if (S.pick === null) {
-    let v = "";
-    const asked = new URLSearchParams(location.search);
-    if (location.search) v = asked.get("project") || "";
-    else try { v = localStorage.getItem(PICK_KEY) || ""; } catch (x) {}
-    S.pick = v;
+    let v = [];
+    if (location.search) v = askedProjects();
+    else try { v = keptPick(localStorage.getItem(PICK_KEY) || ""); } catch (x) {}
+    S.pick = v.slice(0, MOST_PROJECTS);
   }
-  if (S.pick && !projects().some((p) => p.name === S.pick)) {
-    S.pick = "";
-    if (new URLSearchParams(location.search).get("project")) {
+  if (S.pick.length) {
+    const here = S.pick.filter((name) => projects().some((p) => p.name === name));
+    if (here.length === S.pick.length) return S.pick;
+    S.pick = here;
+    if (askedProjects().length) {
       go(location.pathname, false);
       tell(say("away_project"), true);
     }
@@ -591,9 +595,21 @@ function picked() {
   return S.pick;
 }
 
-function keepPick(name) {
-  S.pick = name;
-  try { localStorage.setItem(PICK_KEY, name); } catch (x) {}
+function askedProjects() {
+  return [...new Set(new URLSearchParams(location.search).getAll("project").filter(Boolean))];
+}
+
+function keptPick(v) {
+  try {
+    const list = JSON.parse(v);
+    if (Array.isArray(list)) return list.filter((x) => typeof x === "string");
+  } catch (x) {}
+  return v ? [v] : [];
+}
+
+function keepPick(names) {
+  S.pick = names;
+  try { localStorage.setItem(PICK_KEY, names.length > 1 ? JSON.stringify(names) : names[0] || ""); } catch (x) {}
 }
 
 function order() {
@@ -671,7 +687,6 @@ function projectIconOf(name) {
 
 function heard(cards) {
   if (!Array.isArray(cards)) return;
-  const one = picked();
   const last = new Map(), open = new Map();
   for (const c of cards) {
     if (!c || !c.project) continue;
@@ -682,7 +697,7 @@ function heard(cards) {
   for (const p of projects()) {
     const when = last.get(p.name);
     if (when && when > (typeof p.active === "string" ? p.active : "")) p.active = when;
-    if (!one || p.name === one) p.open = open.get(p.name) || 0;
+    p.open = open.get(p.name) || 0;
   }
 }
 
@@ -701,7 +716,7 @@ function stripOf(cards) {
     forgotten: groups.forgotten,
     archived: groups.archived,
     open: (n) => say(n === 1 ? "open_one" : "open_many", { n }),
-    pick: (name) => narrow(name),
+    pick: (names) => narrow(names),
     move: keepOrder,
   };
 }
@@ -711,7 +726,7 @@ function addProject(name) {
     const made = (r && r.project && r.project.name) || name;
     return reachFrom().then((x) => {
       S.space = x;
-      narrow(made);
+      narrow([made]);
       return made;
     });
   }, (e) => {
@@ -732,29 +747,25 @@ function keepOrder(names) {
   return boardModule().then((m) => m.repaint());
 }
 
-function narrow(name, quiet) {
-  if (picked() === name) return;
-  keepPick(name);
+function narrow(names, quiet) {
+  if (picked().join("\n") === names.join("\n")) return;
+  keepPick(names);
   if (!quiet) go(location.pathname, true, undefined, null);
   paintSub();
-  if (S.ctx) {
-    busy(true);
-    boardModule().then((m) => m.open(S.ctx), () => {});
-  }
+  if (S.ctx) boardModule().then((m) => m.repaint(), () => {});
 }
 
 function query() {
-  const p = picked();
-  return p ? "project=" + encodeURIComponent(p) : "";
+  return picked().map((p) => "project=" + encodeURIComponent(p)).join("&");
 }
 
 function board(card) {
   const seq = ++S.seq;
   if (root.dataset.screen === "board" && S.board && S.board.isConnected) {
     const at = history.state && history.state.scroll;
-    const want = new URLSearchParams(location.search).get("project") || "";
+    const want = askedProjects().slice(0, MOST_PROJECTS);
     readView().then((m) => {
-      if (want !== picked()) {
+      if (want.join("\n") !== picked().join("\n")) {
         narrow(want, true);
         picked();
       }
@@ -794,9 +805,9 @@ function recolour() {
 function drawBoard() {
   colourSpaces();
   K.showBoard("app-board", (el) => mount("board", h("div", { class: "app-screen app-wide" }, el), null, true), { call: boardCall, listen: (to) => stream("/_p99/api/stream?app=1", () => boardCall("POST", "/stream-ticket"), tracked(to)), spaceKey: () => (S.space && S.space.space && S.space.space.slug) || spaceName(), spaceName, seek: sought, sought: (path) => (S.sought && S.sought.path === path ? S.sought.d : null), me: S.me, blob, query, item: (key, from) => openItem(key, from), ahead: (key) => K.ahead(SHEET + "|" + key, () => call("GET", "/_p99/api/issues/" + encodeURIComponent(key))), add: (from) => openItem(null, from),
-    look: lookPref, font: fontPref, codeFont: codeFontPref, stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, projectIcon: projectIconOf, spaceIcon: () => (S.space && S.space.space && S.space.space.icon) || null, phone: () => ({ space: spaceName(), project: picked(), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: spacePicker, mine, connections: { spaces: () => [{ handle: "here", name: spaceName() }], read: () => boardCall("GET", "/connections"), end: (handle, id) => boardCall("POST", "/connections/" + id + "/end") }, signOut, gear, version: "v" + V.split("-")[0],
+    look: lookPref, font: fontPref, codeFont: codeFontPref, stats: (x) => { S.stats = x; paintSub(); }, live: liveTell, strip: stripOf, projectTint: projectColour, projectIcon: projectIconOf, spaceIcon: () => (S.space && S.space.space && S.space.space.icon) || null, phone: () => ({ space: spaceName(), project: picked().join(", "), switchable: switchList().length > 1, homeTitle: say("home") }), projects: () => projectPicker(), spaces: spacePicker, mine, connections: { spaces: () => [{ handle: "here", name: spaceName() }], read: () => boardCall("GET", "/connections"), end: (handle, id) => boardCall("POST", "/connections/" + id + "/end") }, signOut, gear, version: "v" + V.split("-")[0],
     next: () => stepSwitch(1), prev: () => stepSwitch(-1), jump: (n) => (n ? stepTo(n) : null), get spaceKeys() { return switchList().length > 1 ? SPACE_KEYS : []; },
-    every: () => narrow(""), addProject }).then(settle, (e) => {
+    every: () => narrow([]), keep: (c) => (S.pick && S.pick.length ? S.pick.includes(c.project) : !projects().some((p) => p.archived === true && p.name === c.project)), addProject }).then(settle, (e) => {
     settle();
     if (e) failed(e);
   });
@@ -814,7 +825,7 @@ function openItem(key, from) {
     kept: keptCard,
     keep: keepCard,
     me: S.me && S.me.email ? S.me : null,
-    project: picked(),
+    project: picked()[0] || "",
     fields: Object.assign({ space: switchList().length > 1 ? spaceName() : null, spaceKey: (S.space && S.space.space && S.space.space.slug) || spaceName(), tint: wordsOf, projectTint: projectColour }, SAID),
     link: cardLink,
     gone: () => {

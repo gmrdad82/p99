@@ -1,8 +1,8 @@
 import look, { APP_DOWNLOAD, deepFocus } from "/_p99/look.js?v=__P99_VERSION__";
 import { chipLetters, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
-import { FAN_OPEN_MS, spaceFan, dropdown, glyph, lookRadios, sortable, pressing, shortNum, watchBack, len, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { FAN_OPEN_MS, MOST_PROJECTS, spaceFan, dropdown, glyph, lookRadios, sortable, pressing, shortNum, watchBack, len, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { B, EASE, SAID, WORDS, addPlaces, adds, ago, awaited, closes, cls, disc, h, icon, inSpace, laneAt, lanes, markDot, narrow, note, openCount, person, projectColour, projectIcon, spaceIcon, put, qs, real, said, spaceBadge, spaceColour, spacesNow, t, waitingCards, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
+import { B, EASE, SAID, WORDS, addPlaces, adds, ago, awaited, closes, cls, disc, h, icon, inSpace, laneAt, lanes, live, markDot, narrow, note, openCount, person, projectColour, projectIcon, spaceIcon, put, qs, real, said, spaceBadge, spaceColour, spacesNow, t, waitingCards, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { HOLD_MS, fuzzy, go, noteView, paint } from "/_p99/board.js?v=__P99_VERSION__";
 
 const FOLD_KEYS = { forgotten: "p99:forgotten", archived: "p99:archived", spaces: "p99:forgotten-spaces" };
@@ -164,11 +164,11 @@ function projectRows(compact) {
   if (!s) return [];
   const rows = [];
   const rowOf = (p, quiet) => {
-    const cur = s.now === p.name && B.view === "board";
+    const cur = s.now.includes(p.name) && B.view === "board";
     const tint = projectColour(p.tint, p.space);
     const label = s.grouped ? p.short : p.label;
-    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-current": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, projectIcon(h("span", { class: "pi" }, chipLetters(initialsOfName(label))), p.tint, p.space));
-    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-current": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, projectIcon(h("span", { class: "dot" }), p.tint, p.space), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: shortNum(p.open) }) : null);
+    if (compact) return h("button", { type: "button", class: "spot", "data-project": p.name, "data-space": p.space, "aria-pressed": String(cur), title: p.label + (p.open ? " · " + t("open_n", { n: p.open }) : ""), style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, projectIcon(h("span", { class: "pi" }, chipLetters(initialsOfName(label))), p.tint, p.space));
+    return h("button", { type: "button", class: "rrow" + (quiet ? " quiet" : ""), "data-project": p.name, "data-name": p.name, "data-space": p.space, "aria-pressed": String(cur), title: s.tip ? s.tip(p.name) : null, style: { "--pi": tint }, onclick: () => { if (!B.swallow) pickProject(p.name); } }, projectIcon(h("span", { class: "dot" }), p.tint, p.space), h("span", { class: "el", text: label }), quiet && s.grouped ? h("span", { class: "rnote small faint el", text: p.group }) : null, p.open ? h("span", { class: "pill", text: shortNum(p.open) }) : null);
   };
   let group = null;
   for (const p of s.list) {
@@ -180,7 +180,7 @@ function projectRows(compact) {
   }
   const fold = (key, list, label, tip, ic) => {
     if (!list.length) return;
-    const shown = !!readFolds()[key] || list.some((p) => p.name === s.now);
+    const shown = !!readFolds()[key] || list.some((p) => s.now.includes(p.name));
     if (compact) {
       rows.push(h("button", { type: "button", class: "spot", "data-fold": key, title: label + " · " + list.length, "aria-expanded": String(shown), onclick: (e) => foldPicker(label, list, e.currentTarget) }, icon(ic, 22)));
       return;
@@ -196,15 +196,24 @@ function projectRows(compact) {
 
 function foldPicker(label, list, anchor) {
   const s = B.strip;
-  picker({ title: label, entries: list.map((p) => ({ value: p.name, label: s.grouped ? p.short : p.label, note: [s.grouped ? p.group : "", p.open ? t("open_n", { n: shortNum(p.open) }) : ""].filter(Boolean).join(" · "), current: s.now === p.name, project: p.tint, space: p.space, tint: projectColour(p.tint, p.space) })), anchor: anchor instanceof Element ? anchor : null, pick: (e) => pickProject(e.value) });
+  picker({ title: label, entries: list.map((p) => ({ value: p.name, label: s.grouped ? p.short : p.label, note: [s.grouped ? p.group : "", p.open ? t("open_n", { n: shortNum(p.open) }) : ""].filter(Boolean).join(" · "), current: s.now.includes(p.name), toggle: true, project: p.tint, space: p.space, tint: projectColour(p.tint, p.space) })), anchor: anchor instanceof Element ? anchor : null, on: chosenNow, pick: (e) => pickProject(e.value) });
 }
 
+function chosenNow(id) { return !!B.strip && B.strip.now.includes(id); }
+
 function pickProject(id) {
+  const s = B.strip;
+  const on = chosenNow(id);
+  if (id && !on && s && s.now.length >= MOST_PROJECTS) return note(t("most_projects", { n: MOST_PROJECTS }));
+  const shown = B.view === "board" || !!over;
   B.view = "board";
   B.kind = B.kind || "";
-  if (B.strip && B.strip.pick) {
-    if (!id) { if (B.ctx.every && B.strip.now) B.ctx.every(); else paint(); }
-    else B.strip.pick(id);
+  if (s && s.pick) {
+    if (!id) { if (B.ctx.every && s.now.length) B.ctx.every(); else paint(); }
+    else if (!on || shown) {
+      s.now = on ? s.now.filter((x) => x !== id) : [...s.now, id];
+      s.pick(s.now);
+    }
   }
   noteView(true);
   paint();
@@ -213,7 +222,7 @@ function pickProject(id) {
 export function paintRail() {
   if (cls() !== "wide") return put(B.rail, );
   const some = awaited();
-  const all = openCount(inSpace);
+  const all = openCount(live);
   const nw = waitingCards().length;
   const s = B.strip;
   const rows = projectRows(false);
@@ -225,7 +234,7 @@ export function paintRail() {
     h("button", { type: "button", class: "rrow rview", "data-go": "board", "aria-current": String(B.view === "board"), onclick: () => go("board") }, icon("board"), h("span", { class: "el", text: t("board") })),
     h("button", { type: "button", class: "rrow rview", "data-go": "waiting", "aria-current": String(B.view === "waiting"), onclick: () => go("waiting") }, icon("waiting"), h("span", { class: "el", text: t("waiting_on_you") }), some ? null : h("span", { class: "pill filled", text: shortNum(nw) })),
     s ? h("div", { class: "rlabel" }, h("span", { class: "el", text: t("projects") }), adds() ? h("button", { type: "button", class: "btn ghost icon add-project", "data-go": "new-project", title: t("new_project"), onclick: (e) => newProject(e.currentTarget) }, icon("plus"), h("span", { class: "sr", text: t("new_project") })) : null) : null,
-    s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), some ? null : h("span", { class: "pill", text: shortNum(all) })) : null,
+    s ? h("button", { type: "button", class: "rrow", "data-project": "", "aria-current": String(!s.now.length && B.view === "board"), onclick: () => pickProject("") }, icon("all"), h("span", { class: "el", text: t("all_projects") }), some ? null : h("span", { class: "pill", text: shortNum(all) })) : null,
     pane(h("div", { class: "rlist" }, rows)),
     h("div", { class: "rfoot" }, lookBar(t("system"))));
   settle(B.rail, top, "railAt");
@@ -250,11 +259,14 @@ function settle(rail, top, slot) {
   list.scrollTop = top;
   if (rail.inert) return edges(list);
   const w = spacesNow();
-  const key = B.view + "|" + (B.strip ? B.strip.now || "" : "") + "|" + (w ? w.pick || "" : "");
-  const cur = list.querySelector("[aria-current=true]");
-  if (list.clientHeight > 0 && B[slot] !== key) {
-    const eased = B[slot] !== undefined;
-    B[slot] = key;
+  const at = B.view + "|" + (w ? w.pick || "" : "");
+  const now = B.strip ? B.strip.now : [];
+  const last = B[slot];
+  if (list.clientHeight > 0 && !(last && last.at === at && last.now.join("\n") === now.join("\n"))) {
+    const eased = last !== undefined;
+    B[slot] = { at, now };
+    const to = now.filter((x) => !last || last.at !== at || !last.now.includes(x)).pop();
+    const cur = to ? list.querySelector(`[data-project="${qs(to)}"][aria-pressed=true]`) : null;
     if (cur) {
       const r = cur.getBoundingClientRect(), l = list.getBoundingClientRect(), room = 24;
       let to = list.scrollTop;
@@ -285,7 +297,7 @@ export function paintIrail() {
     h("button", { type: "button", class: "spot rview", "data-go": "board", "aria-current": String(B.view === "board"), title: t("board"), "aria-label": t("board"), onclick: () => go("board") }, icon("board", 22)),
     h("button", { type: "button", class: "spot rview", "data-go": "waiting", "aria-current": String(B.view === "waiting"), title: t("waiting_on_you"), "aria-label": t("waiting_on_you") + (awaited() ? "" : " " + nw), onclick: () => go("waiting") }, icon("waiting", 22), nw ? h("span", { class: "badge", text: shortNum(nw) }) : null),
     h("hr"),
-    s ? h("button", { type: "button", class: "spot", "data-project": "", "aria-current": String(!s.now && B.view === "board"), title: t("all_projects"), "aria-label": t("all_projects"), onclick: () => pickProject("") }, icon("all", 22)) : null,
+    s ? h("button", { type: "button", class: "spot", "data-project": "", "aria-current": String(!s.now.length && B.view === "board"), title: t("all_projects"), "aria-label": t("all_projects"), onclick: () => pickProject("") }, icon("all", 22)) : null,
     pane(h("div", { class: "ilist" }, projectRows(true),
       s && adds() ? h("button", { type: "button", class: "spot add-project", "data-go": "new-project", title: t("new_project"), "aria-label": t("new_project"), onclick: (e) => newProject(e.currentTarget) }, icon("plus", 22)) : null)),
     h("hr"),
@@ -615,22 +627,22 @@ export function projects(anchor) {
   const entries = [];
   const spaceLine = w && w.spaces.filter((x) => x.joined).length > 1 ? [{ value: "~space", label: t("spaces") + " · " + (w.pick ? (w.spaces.find((x) => x.handle === w.pick) || {}).name : t("all_spaces")), note: "", name: w.pick ? (w.spaces.find((x) => x.handle === w.pick) || {}).name : "", spot: w.pick || "" }] : [];
   if (s) {
-    entries.push({ value: "", label: t("all_projects"), current: !s.now, note: awaited() ? "" : String(openCount(inSpace)) });
+    entries.push({ value: "", label: t("all_projects"), current: !s.now.length, note: awaited() ? "" : String(openCount(live)) });
     const label = (p) => s.grouped ? p.short : p.label;
     const where = (p, n) => [s.grouped ? p.group : "", n].filter(Boolean).join(" · ");
     let group = null;
     for (const p of s.list) {
       const head = s.grouped && p.space !== group ? p.group : null;
       group = p.space;
-      entries.push({ heading: head, headSpace: head ? p.space : null, value: p.name, label: label(p), current: s.now === p.name, note: p.open ? String(p.open) : "", project: p.tint, space: p.space, tint: projectColour(p.tint, p.space) });
+      entries.push({ heading: head, headSpace: head ? p.space : null, value: p.name, label: label(p), current: s.now.includes(p.name), toggle: true, note: p.open ? String(p.open) : "", project: p.tint, space: p.space, tint: projectColour(p.tint, p.space) });
     }
-    for (const p of s.forgotten || []) entries.push({ value: p.name, label: label(p), current: s.now === p.name, note: where(p, p.open ? String(p.open) : ""), project: p.tint, space: p.space, tint: projectColour(p.tint, p.space), forgot: true });
-    (s.archived || []).forEach((p, i) => entries.push({ heading: i === 0 ? t("archived") : null, value: p.name, label: label(p), current: s.now === p.name, note: where(p, ""), project: p.tint, space: p.space, tint: projectColour(p.tint, p.space) }));
+    for (const p of s.forgotten || []) entries.push({ value: p.name, label: label(p), current: s.now.includes(p.name), toggle: true, note: where(p, p.open ? String(p.open) : ""), project: p.tint, space: p.space, tint: projectColour(p.tint, p.space), forgot: true });
+    (s.archived || []).forEach((p, i) => entries.push({ heading: i === 0 ? t("archived") : null, value: p.name, label: label(p), current: s.now.includes(p.name), toggle: true, note: where(p, ""), project: p.tint, space: p.space, tint: projectColour(p.tint, p.space) }));
   }
   if (s && adds()) entries.push({ value: "~new", label: t("new_project"), icon: "plus", tone: "add" });
   entries.push(...spaceLine);
   if (!entries.length) return;
-  picker({ title: s ? s.title || t("filter_project") : t("spaces"), search: entries.length > 8, entries, anchor: anchor instanceof Element ? anchor : null, pick: (e) => {
+  picker({ title: s ? s.title || t("filter_project") : t("spaces"), search: entries.length > 8, entries, anchor: anchor instanceof Element ? anchor : null, on: chosenNow, pick: (e) => {
     if (e.value === "~space") return (B.ctx.pick || B.ctx.spaces || (() => {}))();
     if (e.value === "~new") return newProject(anchor instanceof Element ? anchor : null);
     pickProject(e.value);
@@ -691,13 +703,21 @@ function placeDrop(box, at, anchor) {
   over.anchor = anchor;
 }
 
+function ticked(b, on) {
+  if (b.getAttribute("aria-selected") === String(on)) return;
+  b.setAttribute("aria-selected", String(on));
+  if (!on) return b.querySelector(":scope>.tick").remove();
+  b.append(icon("tick", 16));
+  b.lastChild.classList.add("tick");
+}
+
 export function picker(o) {
   if (!B.el) return;
   let at = Math.max(0, o.cursor ?? o.entries.filter((e) => !e.heading || e.value !== undefined).findIndex((e) => e.current));
   let typed = "";
   let typedAt = 0;
   const items = [];
-  const list = h("ul", { class: "plist", role: "listbox" });
+  const list = h("ul", { class: "plist", role: "listbox", "aria-multiselectable": o.on ? "true" : null });
   const find = o.search ? h("input", { type: "search", class: "field", placeholder: t("find_project"), "aria-label": t("find_project"), autocomplete: "off", spellcheck: "false" }) : null;
   const foldName = o.move ? "spaces" : "pick-" + (o.title || "");
   const foldOpen = () => !!readFolds()[foldName];
@@ -741,6 +761,11 @@ export function picker(o) {
     b.scrollIntoView({ block: "nearest" });
   };
   const choose = (b) => {
+    if (b && o.on && b.p99Entry.toggle) {
+      o.pick(b.p99Entry, items.indexOf(b));
+      for (const x of items) if (x.p99Entry.toggle || x.p99Entry.value === "") ticked(x, x.p99Entry.toggle ? o.on(x.p99Entry.value) : !items.some((y) => y.p99Entry.toggle && o.on(y.p99Entry.value)));
+      return;
+    }
     shutOver();
     if (b) o.pick(b.p99Entry, items.indexOf(b));
   };
@@ -980,7 +1005,7 @@ export const FRAME_CSS = `
 .rrow{display:flex;align-items:center;gap:calc(10*var(--u));min-height:calc(36*var(--u));padding:0 calc(8*var(--u)) 0 calc(10*var(--u));border-radius:var(--d-r-control);border:0;background:transparent;color:var(--d-soft);text-align:left;width:100%;flex:none;font-weight:500;transition:background-color .14s ${EASE},color .14s ${EASE}}
 @media (pointer:coarse){.rrow{min-height:var(--touch)}}
 .rrow:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
-.rrow[aria-current=true]{background:color-mix(in srgb,var(--d-accent) 15%,transparent);color:var(--d-ink);font-weight:600}
+.rrow:is([aria-current=true],[aria-pressed=true]){background:color-mix(in srgb,var(--d-accent) 15%,transparent);color:var(--d-ink);font-weight:600}
 .rrow.rview[aria-current=true],.spot.rview[aria-current=true]{background:color-mix(in srgb,var(--d-accent) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--d-accent) 45%,transparent);color:var(--d-ink)}
 .rview[aria-current=true]>.i{color:var(--d-accent)}
 .rrow .pill:not(.filled){background:none;padding:0 calc(4*var(--u));font-weight:500}
@@ -1007,11 +1032,11 @@ export const FRAME_CSS = `
 .me-row:hover,.me-row[aria-current=true]{background:var(--d-raised)}
 .spot{position:relative;flex:none;width:var(--ctl);height:var(--ctl);border-radius:50%;margin:calc(8*var(--u)) 0;border:0;background:transparent;color:var(--d-soft);display:grid;place-items:center}
 .spot:hover{background:color-mix(in srgb,var(--d-raised) 70%,transparent)}
-.spot[aria-current=true]{background:color-mix(in srgb,var(--d-accent) 15%,transparent);color:var(--d-ink)}
+.spot:is([aria-current=true],[aria-pressed=true]){background:color-mix(in srgb,var(--d-accent) 15%,transparent);color:var(--d-ink)}
 .spot.round{border-radius:50%}
 .spot .sbadge{width:var(--ctl);height:var(--ctl);font-size:calc(11*var(--u))}
 .spot .pi{width:var(--ctl);height:var(--ctl);border-radius:50%;font-size:calc(11*var(--u));display:grid;place-items:center;font-size:calc(12*var(--u));font-weight:700;background:var(--pg);color:var(--pt)}
-.spot[aria-current=true] .pi{box-shadow:0 0 0 2px var(--d-accent)}
+.spot[aria-pressed=true] .pi{box-shadow:0 0 0 2px var(--d-accent)}
 .spot .badge{position:absolute;right:calc(-8*var(--u));top:calc(-7*var(--u));min-width:calc(18*var(--u));height:calc(18*var(--u));box-sizing:border-box;padding:0 calc(4*var(--u));border-radius:var(--d-r-chip);background:var(--d-accent);color:var(--d-on-accent);font-size:calc(11*var(--u));font-weight:700;display:grid;place-items:center}
 .spot .badge.invites{right:calc(-4*var(--u));top:calc(-4*var(--u));box-shadow:0 0 0 2px var(--d-panel)}
 .ilist{display:flex;flex-direction:column;gap:calc(6*var(--u));align-items:center}
@@ -1048,6 +1073,7 @@ kbd{display:inline-grid;place-items:center;min-width:calc(22*var(--u));height:ca
 .fab:active{background:var(--d-accent-press)}
 .over{position:fixed;inset:0;z-index:50;background:var(--d-scrim);display:flex;align-items:flex-start;justify-content:center;padding:12vh calc(16*var(--u)) calc(16*var(--u));animation:fade .16s ${EASE};transition:opacity .16s ${EASE}}
 .over.out{opacity:0}
+.p99-board:has(>.over) .notes{z-index:60}
 .over.drop{background:transparent;display:block;padding:0;animation:none}
 .over.drop .dialog.drop{position:absolute;max-height:min(60vh,420*var(--u));border-radius:var(--d-r-menu);box-shadow:0 12px 32px -8px var(--d-shadow),0 2px 6px var(--d-shadow);animation:drop .14s cubic-bezier(.33,1,.68,1);transform-origin:top center}
 .over.drop .dialog.drop[data-from=below]{transform-origin:bottom center}
@@ -1181,6 +1207,7 @@ select.team-role{--sh:calc(28*var(--u));flex:none;height:calc(28*var(--u));borde
   .fab{display:grid}
   .page[data-view=me] .inner{padding:calc(16*var(--u)) calc(14*var(--u)) 0}
   .over{align-items:flex-end;padding:0}
+  .p99-board:has(>.over) .notes{top:calc(16*var(--u) + env(safe-area-inset-top,0px));bottom:auto}
   .dialog{width:100%;max-height:82vh;border-radius:var(--d-r-lane) var(--d-r-lane) 0 0;padding-bottom:var(--sb);border-width:1px 0 0}
 }
 @container p99 (max-width:17em){

@@ -1,5 +1,5 @@
 import look, { APP_DOWNLOAD, FOCUS_CSS, PROJECT_CSS, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, codeFontPref, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { MOST_PROJECTS, PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, codeFontPref, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, handleOf, hostOf, idOf, many, shelveSpaces, splitId, typedCode } from "/id/web/many.js?v=__P99_VERSION__";
 import { openShelf, shelve } from "/_p99/shelf.js?v=__P99_VERSION__";
 import { chipLetters, iconed, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
@@ -139,7 +139,7 @@ const WORDS = {
 };
 
 const root = document.getElementById("app");
-const S = { list: [], invites: [], declined: [], known: false, me: null, proj: "", sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null, fresh: { at: 0, tag: null, busy: false } };
+const S = { list: [], invites: [], declined: [], known: false, me: null, projs: [], sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null, fresh: { at: 0, tag: null, busy: false } };
 const SORTED = { sort_spaces: "manual", sort_projects: "manual", space_order: [] };
 S.prefs = { ...SORTED };
 const K = pages({
@@ -147,7 +147,7 @@ const K = pages({
   version: V,
   board: BOARD,
   dismiss: WORDS.dismiss,
-  project: projectParam,
+  project: () => S.projs.map(projectParam),
   home: () => (S.pick ? "/" + S.pick : "/"),
   keeps: (hash) => hash === "#spaces",
   card: onCard,
@@ -178,15 +178,17 @@ const M = many({
 
 const projectName = (p) => (typeof p === "string" ? p : p && p.name);
 
-function projectParam() {
-  if (!S.proj) return "";
-  if (S.proj[0] === "?") return S.proj.slice(1);
-  return S.pick && S.proj.startsWith(S.pick + "/") ? S.proj.slice(S.pick.length + 1) : S.proj;
+function projectParam(id) {
+  if (id[0] === "?") return id.slice(1);
+  return S.pick && id.startsWith(S.pick + "/") ? id.slice(S.pick.length + 1) : id;
 }
 
-function projectFrom(params, handle) {
-  const v = String(params.get("project") || "").trim();
-  if (!v) return "";
+function projectsFrom(params, handle) {
+  const asked = params.getAll("project").map((v) => v.trim()).filter(Boolean);
+  return [...new Set(asked.map((v) => projectFrom(v, handle)))].slice(0, MOST_PROJECTS);
+}
+
+function projectFrom(v, handle) {
   if (handle) return idOf(handle, v);
   const [space] = splitId(v);
   if (space && M.find(space)) return v;
@@ -361,7 +363,7 @@ function leaveSpace(handle) {
     colourSpaces();
     if (S.pick === handle) {
       S.pick = null;
-      S.proj = "";
+      S.projs = [];
       go("/", false);
     }
     if (!M.joined().length) spacesScreen();
@@ -1023,8 +1025,9 @@ function projectsInOrder(cards) {
   return g.front.concat(g.forgotten, g.archived);
 }
 
-function projectNow(list) {
-  return (list || projectsInOrder()).find((p) => p.id === S.proj) || null;
+function projectsNow(list) {
+  const all = S.projs.length ? list || projectsInOrder() : [];
+  return S.projs.map((id) => all.find((p) => p.id === id)).filter(Boolean);
 }
 
 function stripOf(cards) {
@@ -1032,7 +1035,6 @@ function stripOf(cards) {
   const groups = projectList(cards);
   const list = projectsInOrder(cards);
   if (!list.length) return null;
-  const now = projectNow(list);
   const grouped = !S.pick && M.joined().length > 1;
   const order = joinedInOrder().map((s) => s.handle);
   const bySpace = (a) => grouped ? a.map((p, i) => [p, i]).sort((x, y) => order.indexOf(x[0].s.handle) - order.indexOf(y[0].s.handle) || x[1] - y[1]).map((x) => x[0]) : a;
@@ -1044,13 +1046,13 @@ function stripOf(cards) {
     help: say("order_" + orderNow() + "_help"),
     title: say("filter_project"),
     all: say("all_projects"),
-    now: now ? now.id : "",
+    now: projectsNow(list).map((p) => p.id),
     list: bySpace(groups.front).map(chip),
     forgotten: bySpace(groups.forgotten).map(chip),
     archived: bySpace(groups.archived).map(chip),
     open: (k) => say(k === 1 ? "open_one" : "open_many", { n: k }),
     tip: (id) => { const p = list.find((x) => x.id === id); return p ? p.s.name : ""; },
-    pick: (id) => pickProject(id),
+    pick: (ids) => pickProjects(ids),
     move: keepOrder,
   };
 }
@@ -1066,30 +1068,31 @@ function addProject(name, handle) {
   return M.call(s, "POST", "/projects", JSON.stringify({ name }), "application/json").then((r) => {
     const made = (r && r.project && r.project.name) || name;
     return boardModule().then((m) => m.reload()).then(() => {
-      pickProject(idOf(s.handle, made));
+      pickProjects([idOf(s.handle, made)]);
       return made;
     });
   });
 }
 
-function pickProject(id) {
-  if (S.proj === id) return;
-  S.proj = id || "";
+function pickProjects(ids) {
+  if (S.projs.join("\n") === ids.join("\n")) return;
+  S.projs = ids;
   go(location.pathname, true, undefined, null);
   repaint();
 }
 
 function checkProject() {
-  if (!S.proj || projectNow()) return;
-  if (S.proj[0] === "?") {
-    const named = projectsInOrder().filter((p) => p.name === S.proj.slice(1));
-    if (named.length === 1) {
-      S.proj = named[0].id;
-      return go(location.pathname, false);
-    }
-  }
-  S.proj = "";
+  if (!S.projs.length) return;
+  const list = projectsInOrder();
+  const found = S.projs.map((id) => {
+    const named = list.filter((p) => (id[0] === "?" ? p.name === id.slice(1) : p.id === id));
+    return named.length === 1 ? named[0].id : null;
+  });
+  const next = [...new Set(found.filter(Boolean))];
+  if (next.join("\n") === S.projs.join("\n")) return;
+  S.projs = next;
   go(location.pathname, false);
+  if (!found.includes(null)) return;
   tell(say("away_project"), true);
   repaint();
 }
@@ -1108,16 +1111,16 @@ function keepOrder(ids) {
   return Promise.resolve();
 }
 
-function projectHeld() {
-  if (!S.proj) return false;
-  const [space, name] = splitId(S.proj);
+function projectHeld(id) {
+  const [space, name] = splitId(id);
   const s = space && M.find(space);
   return !!(s && s.token && (!S.pick || s.handle === S.pick) && (s.projects || []).some((p) => projectName(p) === name));
 }
 
 function kept(x) {
   if (S.pick && x.space !== S.pick) return false;
-  if (projectHeld()) return idOf(x.space, x.project) === S.proj;
+  if (S.projs.includes(idOf(x.space, x.project))) return true;
+  if (S.projs.some(projectHeld)) return false;
   const s = x.project && M.find(x.space);
   return !(s && s.archived && s.archived.has(x.project));
 }
@@ -1125,7 +1128,7 @@ function kept(x) {
 function narrow(e, handle) {
   if (e) e.preventDefault();
   S.pick = handle;
-  if (S.proj && !(handle && S.proj.startsWith(handle + "/"))) S.proj = "";
+  if (handle) S.projs = S.projs.filter((id) => id.startsWith(handle + "/"));
   go(handle ? "/" + handle : "/", true, undefined, null);
   paintWhere();
   busy(true);
@@ -1135,14 +1138,14 @@ function narrow(e, handle) {
 function board(handle, key) {
   const seq = ++S.seq;
   const was = S.pick;
-  const proj = S.proj;
+  const projs = S.projs.join("\n");
   S.pick = handle;
-  S.proj = projectFrom(new URLSearchParams(location.search), handle);
+  S.projs = projectsFrom(new URLSearchParams(location.search), handle);
   if (root.dataset.screen === "board" && S.board && S.board.isConnected) {
     paintWhere();
     const at = history.state && history.state.scroll;
     readView().then((m) => {
-      if (was !== handle || proj !== S.proj) {
+      if (was !== handle || projs !== S.projs.join("\n")) {
         busy(true);
         repaint().then(() => { busy(false); if (m) m.scroll(at); });
       } else if (m) m.scroll(at);
@@ -1209,7 +1212,7 @@ function drawBoard() {
     projectTint: projectColour,
     projectIcon: (name, handle) => { const s = M.find(handle); return (s && s.icons && s.icons.get(name)) || null; },
     spaceIcon: (handle) => (M.find(handle) || {}).icon || null,
-    phone: () => ({ space: spaceName(), project: (projectNow() || {}).label || "", switchable: true, homeTitle: say("home"), spaceTitle: say("filter_space"), settingsTitle: say("settings") }),
+    phone: () => ({ space: spaceName(), project: projectsNow().map((p) => p.label).join(", "), switchable: true, homeTitle: say("home"), spaceTitle: say("filter_space"), settingsTitle: say("settings") }),
     gear,
     blob: (path, p) => M.blob(M.from(p), path),
     version: "v" + V.split("-")[0],
@@ -1222,7 +1225,7 @@ function drawBoard() {
     jump: jumpSpace,
     spaceKeys: SPACE_KEYS,
     mine,
-    every: () => (projectNow() ? pickProject("") : narrow(null, null)),
+    every: () => (projectsNow().length ? pickProjects([]) : narrow(null, null)),
     addProject,
     live: liveTell,
     look: lookPref,
@@ -1323,7 +1326,8 @@ function pickNew(from) {
   }
   if (!entries.length) return tell(say("none_to_file"), true);
   if (entries.length === 1) return openItem(null, from, entries[0]);
-  const first = S.pick ? Math.max(0, entries.findIndex((x) => x.s.handle === S.pick)) : 0;
+  const chosen = entries.findIndex((x) => x.value === S.projs[0]);
+  const first = chosen >= 0 ? chosen : S.pick ? Math.max(0, entries.findIndex((x) => x.s.handle === S.pick)) : 0;
   boardModule().then((m) => m.picker({ title: say("new_where"), cursor: first, search: true, entries, pick: (entry) => openItem(null, from, entry) }));
 }
 

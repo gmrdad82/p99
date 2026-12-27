@@ -120,6 +120,8 @@ test("done keeps the project filter in its figures", async () => {
   const got = await board("/board?done=2&project=Docs");
   assert.deepEqual(got.cards.map((c) => c.project), ["Docs", "Docs", "Docs"]);
   assert.equal(got.done.count, 4);
+  const both = await board("/board?done=2&project=Docs&project=Shop");
+  assert.deepEqual([both.cards.filter((c) => c.status !== "done").length, both.done.count], [1, 12]);
 });
 
 test("done and q refuse what they can't read", () => {
@@ -141,7 +143,7 @@ test("with done the open cards come exactly as the whole board answers them, lan
     { lane: "validating" },
     ...many(20, (i) => ({ project: i % 2 === 0 ? 2 : 1 })),
   ]);
-  for (const filter of ["", "&project=Docs"]) {
+  for (const filter of ["", "&project=Docs", "&project=Docs&project=Shop"]) {
     const whole = (await board(`/board?${filter.slice(1)}`)).cards.filter((c) => c.status !== "done");
     const cut = (await board(`/board?done=5${filter}`)).cards.filter((c) => c.status !== "done");
     assert.deepEqual(cut, whole, filter || "no filter");
