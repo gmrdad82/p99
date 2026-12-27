@@ -2,6 +2,36 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Android 1.0.49
+
+- Pictures move with your finger, one to one, with the next one coming in beside it. Let go past a third, or with a flick, and it glides on.
+- A strip of all the card's files sits under the picture. Slide along it and the big picture follows; tap one to jump to it.
+- The arrows beside a picture now show on any picture, light ones too.
+
+## iOS 1.0.47
+
+- Pictures move with your finger, one to one, with the next one coming in beside it. Let go past a third, or with a flick, and it glides on.
+- A strip of all the card's files sits under the picture. Slide along it and the big picture follows; tap one to jump to it.
+- The arrows beside a picture now show on any picture, light ones too.
+
+## Web 1.8.48
+
+- Pictures move with your finger, the held mouse or a touchpad swipe, one to one, with the next one coming in beside it.
+- A strip of all the pictures sits under the open one. Slide along it and the big picture follows; tap one to jump to it.
+- The viewer has arrows that show on any picture. Home and End go to the first and the last.
+
+## Linux 1.7.58
+
+- Pictures move with the held mouse or a touchpad swipe, one to one, with the next one coming in beside it. Let go past a third, or with a flick, and it glides on.
+- A strip of all the card's files sits under the picture. Slide along it and the big picture follows; click one to jump to it, or turn the wheel to step.
+- The arrows beside a picture now show on any picture, light ones too. Home and End go to the first and the last.
+
+## macOS 1.7.58
+
+- Pictures move with the held mouse or a touchpad swipe, one to one, with the next one coming in beside it. Let go past a third, or with a flick, and it glides on.
+- A strip of all the card's files sits under the picture. Slide along it and the big picture follows; click one to jump to it, or turn the wheel to step.
+- The arrows beside a picture now show on any picture, light ones too. Home and End go to the first and the last.
+
 ## Web 1.8.47
 
 - The top bar shows the logo of every space, side by side. Press one to see only that space, press it again to see them all. The words "All spaces / Board" are gone.
