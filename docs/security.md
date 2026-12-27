@@ -50,7 +50,7 @@ Accounts and first setup happen on a computer: the desktop app and `p99`. The ph
 The page and its files are served with:
 
 ```text
-Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-…'; img-src 'self' data: blob:; media-src 'self'; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'sha256-…'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 X-Frame-Options: DENY
@@ -86,7 +86,7 @@ The shared board (`p99.pitomd.com`, or your own address) signs a person in by e-
 - A sign-in on a device not seen before is mailed to you, with the device, the time and how to end it.
 - A browser keeps the token where the page's own script can read it, so the page's policy is what protects it.
 
-**The page.** Its policy allows scripts and styles from the shared board only, no inline script, no form post and no worker. No page can frame it, and it can frame only the signed address of a file on a space (`/_p99/view/`), which is how the viewer opens a PDF or an HTML page from a card. Camera, microphone, place and USB are off. It may talk to any `https` address, because a space can live on any; that is the widest part of the policy. Requests that another site's page makes to the sign-in are refused.
+**The page.** Its policy allows scripts and styles from the shared board only, no inline script, no form post and no worker. No page can frame it, and it can frame only the signed address of a file on a space (`/_p99/view/`), which is how the viewer opens a PDF or an HTML page from a card. Camera, place and USB are off. The microphone is open to the page itself, for voice notes, and to nothing it frames; the browser asks the person first, and it records only between their two presses. It may talk to any `https` address, because a space can live on any; that is the widest part of the policy. Requests that another site's page makes to the sign-in are refused.
 
 **A file in the viewer.** A space lets its own board and the one shared board it is linked to frame such a file, and no other site. The file opens in a sandbox with no origin of its own: it can read neither board, send nothing and post no form.
 

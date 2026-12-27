@@ -436,6 +436,30 @@ pub struct Comment {
         skip_serializing_if = "Option::is_none"
     )]
     pub to: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub voice: bool,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub voice_seconds: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub voice_file: Option<i64>,
+}
+
+impl Comment {
+    pub fn said(&self) -> String {
+        crate::voice::said(&self.body, self.voice_seconds.map(|s| s * 1000))
+    }
 }
 
 pub const REACTIONS: [(&str, &str); 5] = [
@@ -536,6 +560,12 @@ pub struct Attachment {
     pub bytes: i64,
     #[serde(default, deserialize_with = "lenient")]
     pub sha256: String,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub voice_ms: Option<u64>,
     #[serde(default, deserialize_with = "lenient")]
     pub comment_id: Option<i64>,
     #[serde(default, deserialize_with = "lenient")]

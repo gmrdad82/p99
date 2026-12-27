@@ -49,9 +49,10 @@ import { CARD_WRITES, markAsked, noteText, patchProject, writeNote } from "./car
 import { ONE_BOARD_ROUTES, getOneBoard } from "./one-board.js";
 import { answerTag, notModified, unchanged, withTag } from "./etag.js";
 import { limitMessage, limitOf } from "./limits.js";
-import { RECOUNT_BATCH, commentTallyStatements, fileTallyStatement, mentionPeople, mentionsIn, noteStatements, recountStatements } from "./tallies.js";
+import { RECOUNT_BATCH, commentTallyStatements, fileTallyStatement, mentionPeople, mentionsIn, noteHeldBack, noteStatements, recountStatements } from "./tallies.js";
 import { NEEDS_ROUTES, getWaiting } from "./needs-you.js";
 import { TURN_ROUTES, answerOut, answerTo, askedOut, askedStatement, mayComment, mayHold, talkAskOut, talkAskStatement, turnOut, turnsStatement } from "./turns.js";
+import { VOICE_GONE, voiceAsked, voiceFile, voiceGuard, voiceLabel, voiceReady, voiceShown, voiceStatements } from "./voice.js";
 import { dueAsked, dueFields, dueTurn, spaceDay } from "./due.js";
 import { REACTION_ROUTES, reactionsByComment, reactionsStatement } from "./reactions.js";
 import { deleteCode } from "./codes-delete.js";
@@ -495,7 +496,7 @@ function issueOf(row, c, lc) {
   };
 }
 
-function commentOf(row, c, attachmentIds = [], people = new Map(), reactions = []) {
+function commentOf(row, c, files = [], people = new Map(), reactions = []) {
   return {
     id: row.id,
     client_uid: row.client_uid,
@@ -512,7 +513,8 @@ function commentOf(row, c, attachmentIds = [], people = new Map(), reactions = [
     created_at: row.created_at,
     revision: row.revision ?? 1,
     to: row.to_agent ?? null,
-    attachments: attachmentIds,
+    attachments: files.map((f) => f.id),
+    ...voiceShown(files),
     mentions: mentionsIn(row.body, people),
     reactions,
   };
@@ -529,6 +531,7 @@ function attachmentOf(row) {
     bytes: row.bytes,
     sha256: row.sha256,
     pages: row.pages ?? null,
+    ...(row.voice_ms ? { voice_ms: row.voice_ms } : {}),
     comment_id: row.comment_id,
     created_at: row.created_at,
   };
@@ -1154,7 +1157,7 @@ async function getIssue(c, rawKey) {
   for (const a of attachments) {
     if (a.comment_id === null) continue;
     if (!byComment.has(a.comment_id)) byComment.set(a.comment_id, []);
-    byComment.get(a.comment_id).push(a.id);
+    byComment.get(a.comment_id).push(a);
   }
   const names = new Map([[c.actor.email, c.actor.name]]);
   for (const [email, name] of [[row.reporter_email, row.reporter_shown], ...comments.map((cm) => [cm.author_email, cm.author_shown])]) if (name) names.set(email, name);
@@ -1421,7 +1424,7 @@ function parentAsked(body) {
 
 async function answered(c, row, existing) {
   const people = await mentionPeople(c, [existing.body], row.project_id);
-  return commentOf(existing, c, await commentAttachmentIds(c, row.id, existing.id), people);
+  return commentOf(existing, c, await commentFiles(c, row.id, existing.id), people);
 }
 
 async function postComment(c, rawKey) {
@@ -1429,28 +1432,37 @@ async function postComment(c, rawKey) {
   const row = await loadOwnItem(c, rawKey);
   requireUid(body.client_uid);
   const asked = parentAsked(body);
+  const voice = voiceAsked(body.voice);
   const { DB } = c.env;
-  const [existing, used, parent] = await firstRows(DB, [
+  const [existing, used, parent, sound] = await firstRows(DB, [
     DB.prepare(`SELECT *, ${AUTHOR_SHOWN} FROM comments WHERE client_uid = ?1`).bind(body.client_uid),
     usageQuery(c, "comments"),
     asked === null ? null : DB.prepare(`SELECT id, item_id, ${usernameSql("lower(author_email)")} AS author, ${usernameSql("?2")} AS replier FROM comments WHERE id = ?1`).bind(asked, c.actor.email.toLowerCase()),
+    voice === null ? null : voiceReady(c, row, voice),
   ]);
   if (existing) {
     if (existing.author_email !== c.actor.email || existing.item_id !== row.id) fail(409, "client_uid is already used");
     return json(200, await answered(c, row, existing));
   }
-  const text = clean(body.body);
+  const typed = clean(body.body);
+  const text = voice !== null && String(typed ?? "").trim().length === 0 ? voiceLabel(voice.ms) : typed;
   if (typeof text !== "string" || text.trim().length === 0 || !isChars(text, 0, MAX_BODY_CHARS)) {
     fail(400, `body must be 1 to ${MAX_BODY_CHARS} characters`);
   }
+  if (voice !== null && !sound) fail(409, VOICE_GONE);
   if (body.internal) fail(400, PRIVATE_NOTES_GONE);
   if (asked !== null && (!parent || parent.item_id !== row.id)) fail(400, PARENT_RULE);
   await mayComment(c, row, { answers: body.answers ?? null });
   checkUsage(c, "comments", 1, used);
   let results;
   try {
-    results = await DB.batch([...noteStatements(c, row, body.client_uid, { body: text, parent: asked }), usageStatement(c, "comments", 1)]);
+    results = await DB.batch([
+      ...noteStatements(c, row, body.client_uid, { body: text, parent: asked, ...(voice ? { guard: voiceGuard(c, row, voice) } : {}) }),
+      ...(voice ? voiceStatements(c, row, body.client_uid, voice) : []),
+      usageStatement(c, "comments", 1),
+    ]);
   } catch (error) {
+    if (voice !== null && noteHeldBack(error)) fail(409, VOICE_GONE);
     if (!isUniqueViolation(error)) throw error;
     const raced = await DB.prepare(`SELECT *, ${AUTHOR_SHOWN} FROM comments WHERE client_uid = ?1`).bind(body.client_uid).first();
     if (!raced || raced.author_email !== c.actor.email || raced.item_id !== row.id) fail(409, "client_uid is already used");
@@ -1458,20 +1470,20 @@ async function postComment(c, rawKey) {
   }
   const inserted = results[0].results[0];
   const people = await mentionPeople(c, [text], row.project_id);
-  const shown = commentOf(inserted, c, [], people);
+  const shown = commentOf(inserted, c, voice ? [{ id: sound.id, voice_ms: voice.ms }] : [], people);
   const mentions = shown.mentions.map((m) => m.username);
   push(c, "comment", row, { comment: inserted.id, parent_id: shown.parent_id, reply_to: parent ? (parent.author ?? null) : null, ...(parent ? { from: parent.replier ?? null } : {}), mentions, ...(mentions.length > 0 || parent ? { said: text.replace(/\s+/g, " ").trim().slice(0, 120) } : {}) });
   sendMail(c, row, { what: "comment", body: text });
   return json(201, shown);
 }
 
-async function commentAttachmentIds(c, itemId, commentId) {
+async function commentFiles(c, itemId, commentId) {
   const { results } = await c.env.DB.prepare(
-    "SELECT id FROM attachments WHERE item_id = ?1 AND comment_id = ?2 AND stored_at IS NOT NULL ORDER BY id",
+    "SELECT id, voice_ms FROM attachments WHERE item_id = ?1 AND comment_id = ?2 AND stored_at IS NOT NULL ORDER BY id",
   )
     .bind(itemId, commentId)
     .all();
-  return results.map((r) => r.id);
+  return results;
 }
 
 function checkSignature(type, head) {
@@ -1615,10 +1627,12 @@ function reserveAttachment(c, row, uid, f) {
 
 async function putAttachment(c, rawKey, rawUid) {
   const commented = Boolean(c.url.searchParams.get("comment"));
-  const held = c.url.searchParams.get("for") === "turn";
-  if (held && commented) fail(400, "a file held for a turn names no comment yet");
+  const heldFor = c.url.searchParams.get("for");
+  const held = heldFor === "turn" || heldFor === "voice";
+  if (held && commented) fail(400, "a file held for a comment names no comment yet");
   const row = commented || held ? await loadOwnItem(c, rawKey) : await loadItem(c, rawKey);
-  if (held) mayHold(c, row);
+  if (heldFor === "turn") mayHold(c, row);
+  else if (heldFor === "voice") await mayComment(c, row, {});
   else if (!commented) requireEditorOf(c, row);
   const uid = requireUid(decodeURIComponentSafe(rawUid));
   const { DB } = c.env;
@@ -1658,6 +1672,7 @@ async function putAttachment(c, rawKey, rawUid) {
     commentId = comment.id;
   }
   const length = fileLength(c, row);
+  if (heldFor === "voice") voiceFile(ask.type, length);
   checkUsage(c, "bytes", length, used);
   if (!reserved) {
     reserved = await reserveAttachment(c, row, uid, { ...ask, commentId, length, sha256: c.bodyHash || "", actor: c.actor.email, createdAt: c.now });

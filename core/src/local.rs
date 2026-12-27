@@ -135,6 +135,18 @@ pub enum Pending {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         parent: Option<i64>,
     },
+    Voice {
+        client_uid: String,
+        body: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent: Option<i64>,
+        file: String,
+        ms: u64,
+        name: String,
+        #[serde(rename = "type")]
+        content_type: String,
+        size: u64,
+    },
     Edit {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
@@ -235,8 +247,41 @@ impl Pending {
         }
     }
 
+    pub fn comment(comment: &NewComment) -> Pending {
+        let (client_uid, body) = (comment.client_uid.clone(), comment.body.clone());
+        match &comment.voice {
+            Some(voice) => Pending::Voice {
+                client_uid,
+                body,
+                parent: comment.parent,
+                file: voice.file.clone(),
+                ms: voice.ms,
+                name: voice.sound.0.clone(),
+                content_type: voice.sound.1.to_owned(),
+                size: voice.sound.2.len() as u64,
+            },
+            None => Pending::Comment {
+                client_uid,
+                body,
+                internal: false,
+                parent: comment.parent,
+            },
+        }
+    }
+
+    fn holds(&self) -> Option<&str> {
+        match self {
+            Pending::Attach { client_uid, .. } => Some(client_uid),
+            Pending::Voice { file, .. } => Some(file),
+            _ => None,
+        }
+    }
+
     pub fn only_newer(&self) -> bool {
-        matches!(self, Pending::Undismiss | Pending::Pin { .. })
+        matches!(
+            self,
+            Pending::Undismiss | Pending::Pin { .. } | Pending::Voice { .. }
+        )
     }
 
     pub fn words(&self) -> String {
@@ -244,6 +289,9 @@ impl Pending {
             Pending::Move { from, to, .. } => moving(from, to),
             Pending::Status { from, to, .. } => format!("{}, with a note", moving(from, to.word())),
             Pending::Comment { body, .. } => format!("comment: {}", short(body)),
+            Pending::Voice { body, ms, .. } => {
+                format!("comment: {}", short(&crate::voice::said(body, Some(*ms))))
+            }
             Pending::Edit { title, body, .. } => {
                 let what: Vec<&str> = [
                     title.as_ref().map(|_| "title"),
@@ -769,6 +817,33 @@ fn deliver_change(client: &Client, entry: &Queued) -> Result<(), String> {
                 client_uid: client_uid.clone(),
                 body: body.clone(),
                 parent: *parent,
+                voice: None,
+            };
+            client.card_comment(entry.key.trim(), &request).map(|_| ())
+        }
+        Pending::Voice {
+            client_uid,
+            body,
+            parent,
+            file,
+            ms,
+            name,
+            ..
+        } => {
+            let local = client
+                .copies()
+                .ok_or_else(|| "p99 keeps no copy to send the voice note from".to_owned())?;
+            let kind = crate::wire::content_type(name).unwrap_or("audio/mp4");
+            let request = NewComment {
+                answers: None,
+                client_uid: client_uid.clone(),
+                body: body.clone(),
+                parent: *parent,
+                voice: Some(crate::voice::Voice {
+                    file: file.clone(),
+                    ms: *ms,
+                    sound: (name.clone(), kind, local.held_upload(file)?),
+                }),
             };
             client.card_comment(entry.key.trim(), &request).map(|_| ())
         }
@@ -1252,6 +1327,13 @@ impl Local {
         put_file(&path, bytes)
     }
 
+    pub fn hold_voice(&self, comment: &NewComment) -> Result<(), String> {
+        match &comment.voice {
+            Some(voice) => self.hold_upload(&voice.file, &voice.sound.2),
+            None => Ok(()),
+        }
+    }
+
     pub(crate) fn held_upload(&self, uid: &str) -> Result<Vec<u8>, String> {
         let path = self.upload_path(uid)?;
         fs::read(&path).map_err(|e| {
@@ -1263,8 +1345,8 @@ impl Local {
     }
 
     fn let_go(&self, entry: &Queued) {
-        if let Pending::Attach { client_uid, .. } = &entry.write
-            && let Ok(path) = self.upload_path(client_uid)
+        if let Some(uid) = entry.write.holds()
+            && let Ok(path) = self.upload_path(uid)
         {
             let _ = fs::remove_file(path);
         }
@@ -2566,6 +2648,7 @@ fn applied(value: &mut Value, write: &Pending, lanes: &[LaneInfo], summary: bool
         Pending::Due { due } => value["due"] = json!(due),
         Pending::Kind { kind } => value["kind"] = json!(kind),
         Pending::Comment { .. }
+        | Pending::Voice { .. }
         | Pending::New { .. }
         | Pending::Attach { .. }
         | Pending::React { .. }
@@ -2597,7 +2680,9 @@ fn took_part(card: &mut Value, entry: &Queued) {
 }
 
 fn counted(card: &mut Value, entry: &Queued) {
-    let (Pending::Comment { .. }, Some(known)) = (&entry.write, card["comments"].as_u64()) else {
+    let (Pending::Comment { .. } | Pending::Voice { .. }, Some(known)) =
+        (&entry.write, card["comments"].as_u64())
+    else {
         return;
     };
     let mut mine = card["counted"].as_array().cloned().unwrap_or_default();
@@ -2776,7 +2861,7 @@ mod tests {
     }
 
     #[test]
-    fn an_older_p99_reads_the_outbox_while_a_pin_or_a_taken_back_seen_waits() {
+    fn an_older_p99_reads_the_outbox_while_a_pin_a_voice_note_or_a_taken_back_seen_waits() {
         const OLDER_KINDS: [&str; 13] = [
             "move", "status", "comment", "edit", "mark", "project", "assign", "due", "new",
             "react", "dismiss", "kind", "attach",
@@ -2799,18 +2884,30 @@ mod tests {
             refused: None,
             now: None,
         };
+        let voice = Pending::Voice {
+            client_uid: "uid-one".into(),
+            body: "Voice note, 0:42".into(),
+            parent: None,
+            file: "uid-sound".into(),
+            ms: 42_000,
+            name: "voice.m4a".into(),
+            content_type: "audio/mp4".into(),
+            size: 9,
+        };
+        assert_eq!(voice.words(), "comment: Voice note, 0:42");
         let queue = Queue {
-            last: 4,
+            last: 5,
             writes: vec![
                 entry(1, Pending::Dismiss),
                 entry(2, Pending::Pin { on: true }),
                 entry(3, Pending::Undismiss),
                 entry(4, Pending::Due { due: None }),
+                entry(5, voice),
             ],
         };
         save(&mut local.db().unwrap(), &queue).unwrap();
         let kept: Vec<u64> = local.queue().unwrap().iter().map(|w| w.n).collect();
-        assert_eq!(kept, [1, 2, 3, 4], "this p99 sends every write in order");
+        assert_eq!(kept, [1, 2, 3, 4, 5], "this p99 sends every write in order");
         let db = rusqlite::Connection::open(dir.join("p99.db")).unwrap();
         let mut older = db.prepare("SELECT entry FROM outbox ORDER BY n").unwrap();
         let read: Vec<Value> = older
@@ -2829,12 +2926,12 @@ mod tests {
         let newer: i64 = db
             .query_row("SELECT count(*) FROM outbox_newer", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(newer, 2);
+        assert_eq!(newer, 3);
         db.execute("DELETE FROM outbox", []).unwrap();
         let left: Vec<u64> = local.queue().unwrap().iter().map(|w| w.n).collect();
         assert_eq!(
             left,
-            [2, 3],
+            [2, 3, 5],
             "an older p99 rewriting its outbox leaves the newer writes"
         );
         let _ = fs::remove_dir_all(&dir);

@@ -126,6 +126,7 @@ p99 show BUG-12 --json                                                   # "show
 p99 cards --since 1d --source human --json                               # "which cards did people file today?"
 p99 card comment BUG-12 "Fixed in the next build." --agent               # "say on BUG-12 that it is fixed in the next build"
 p99 card comment BUG-12 "The total stays at 0, bottom right." --attach ./shot.png --agent  # "show it on BUG-12"
+p99 download 77 --out said.m4a                                           # a comment says "Voice note, 0:42": hear it first (reading.md, Voice notes)
 p99 card status BUG-12 done --agent                                      # "close BUG-12 as fixed"
 p99 invite --project Shop --name "Ada Lovelace" --email ada@example.com  # "invite Ada Lovelace to Shop": say it was mailed, show no link
 ```

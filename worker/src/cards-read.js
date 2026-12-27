@@ -8,6 +8,7 @@ import { withAvatars } from "./avatars.js";
 import { peopleOut, readPeople, tookPart } from "./took-part.js";
 import { lastChangeSql, markSql, marksOf, sourceOf, statusesOf } from "./lanes.js";
 import { mentionPeople, mentionsIn } from "./tallies.js";
+import { voiceShown, voicesStatement } from "./voice.js";
 import { reactionsByComment, reactionsStatement } from "./reactions.js";
 import { DUE_FOR, UNSHELVED, datedParts, dueFields, dueWaitingSql, noMentionSql, spaceDay, unseenSql } from "./due.js";
 import { shared, viewer } from "./etag.js";
@@ -453,7 +454,7 @@ export async function getCard(c, rawKey) {
   K.requireEmptyBody(c);
   const row = await cardRow(c, rawKey, true);
   const { DB } = c.env;
-  const [linked, said, happened, reactedRows, turned, talked, waited] = await DB.batch([
+  const [linked, said, happened, reactedRows, turned, talked, waited, voiced] = await DB.batch([
     DB.prepare(linksSql()).bind(JSON.stringify([row.id])),
     DB.prepare(
       `SELECT id, author_email, ${shownNameSql("author_email", "author_name")} AS author_name, author_agent, author_via, ${usernameSql("author_email")} AS author_username, body, created_at, parent_id, revision, to_agent
@@ -468,6 +469,7 @@ export async function getCard(c, rawKey) {
     turnsStatement(c, row.id),
     talkStatement(c, row.id),
     askedStatement(c, row.id),
+    voicesStatement(DB, row.id),
   ]);
   const [links, comments, events] = [linked.results, said.results, happened.results];
   const reacted = reactionsByComment(reactedRows.results);
@@ -493,6 +495,7 @@ export async function getCard(c, rawKey) {
       to: cm.to_agent ?? null,
       mentions: mentionsIn(cm.body, people).map((m) => ({ username: m.username })),
       reactions: reacted.get(cm.id) ?? [],
+      ...voiceShown(voiced.results.filter((f) => f.comment_id === cm.id)),
     })),
     events: events.map((ev, at) => ({
       kind: ev.kind,

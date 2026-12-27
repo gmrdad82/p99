@@ -253,11 +253,19 @@ pub struct CardCommentArgs {
     pub key: String,
     #[arg(
         value_name = "text|-",
-        help = "the text, or - to read it from standard input"
+        required_unless_present = "voice",
+        help = "the text, or - to read it from standard input; a voice note needs none"
     )]
-    pub text: String,
+    pub text: Option<String>,
     #[arg(long, value_name = "file", help = "a file to attach; repeat it")]
     pub attach: Vec<PathBuf>,
+    #[arg(
+        long,
+        value_name = "file",
+        conflicts_with = "to",
+        help = "send this .m4a or .ogg sound as a voice note, five minutes at most"
+    )]
+    pub voice: Option<PathBuf>,
     #[arg(
         long,
         value_name = "comment-id",
@@ -648,6 +656,9 @@ fn thread_of_copy(account: &str, key: &str, why: String) -> Result<(CardThread, 
             reactions: c.reactions,
             revision: c.revision,
             to: c.to,
+            voice: c.voice,
+            voice_seconds: c.voice_seconds,
+            voice_file: c.voice_file,
         })
         .collect();
     let events: Vec<CardEvent> = thread
@@ -804,6 +815,10 @@ pub fn thread_lines(thread: &CardThread, now: i64) -> Vec<String> {
             ));
         }
         lines.extend(comment.body.lines().map(|l| format!("  {l}")));
+        lines.extend(
+            crate::cli::voice_line(comment.voice_file, comment.voice_seconds)
+                .map(|line| format!("  {line}")),
+        );
     }
     let mut events = thread
         .events
@@ -1016,26 +1031,30 @@ pub fn comment(config: &Config, global: &Global, args: &CardCommentArgs) -> Resu
         return crate::turns::direct(config, global, args, to);
     }
     let files = attachments(&args.attach)?;
-    let text = text_arg(&args.text)?;
+    let sound = args.voice.as_deref().map(p99::voice::Sound::read);
+    let sound = sound.transpose()?;
+    let typed = text_arg(args.text.as_deref().unwrap_or_default())?;
+    let text = match &sound {
+        Some(sound) if typed.trim().is_empty() => p99::voice::label(sound.ms),
+        _ => typed,
+    };
     let (client, space) = client_for(config, global)?;
     let asked = super::write_key(&args.key, &space)?;
     media(&client, &[&text], &args.attach, Cure::Attach)?;
+    let client_uid = uid();
     let request = NewComment {
-        client_uid: uid(),
+        voice: sound.map(|sound| sound.for_comment(&client_uid)),
+        client_uid,
         body: text,
         parent: args.reply,
         answers: None,
     };
+    offline::hold_voice(&request)?;
     let said = |to: &str| client.card_comment(&key(to, &space)?, &request);
     let done = offline::send(&client, &space, said, || Draft {
         space: space.clone(),
         key: asked.clone(),
-        write: Pending::Comment {
-            client_uid: request.client_uid.clone(),
-            body: request.body.clone(),
-            internal: false,
-            parent: request.parent,
-        },
+        write: Pending::comment(&request),
     });
     let reply = match done.map_err(refusal)? {
         offline::Wrote::Sent(reply) => reply,

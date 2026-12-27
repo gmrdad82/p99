@@ -635,7 +635,7 @@ QtObject {
                 summary: summary(c), page: c.page || null,
                 filed_by: personOf(c.reporter, c.agent, c.via), assignee: c.assignee ? personOf(c.assignee, false) : null,
                 body: c.body, body_html: "", mark_note: c.markNote || null,
-                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent, m.via), body: m.body, body_html: "", created_at: m.at, reactions: m.reactions, attachments: m.attachments, revision: 1, to: m.to || null })),
+                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent, m.via), body: m.body, body_html: "", created_at: m.at, reactions: m.reactions, attachments: m.attachments, revision: 1, to: m.to || null, voice: m.voice || null })),
                 turns: c.turns || [], talk: c.talk || null, answer_to: c.answerTo ? { comment: c.answerTo.comment, author: personOf(c.answerTo.who, false), at: c.answerTo.at } : null,
                 attachments: c.attachments.map(x => ({ id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: x.comment, created_at: x.created_at, path: x.away ? null : Fx.file(x.file) })),
                 events: c.events.map(e => ({ kind: e.kind, actor: personOf(e.who, e.agent, e.via), at: e.at, said: e.said, detail: {} })),
@@ -715,9 +715,12 @@ QtObject {
         }
         case "comment": {
             const c = find(a.card)
-            if (!String(a.comment.body || "").trim().length)
+            const heard = a.comment.voice ? { file: ++state.nextId + 1000, ms: 42000, alone: !String(a.comment.body || "").trim().length } : null
+            if (!heard && !String(a.comment.body || "").trim().length)
                 fail("Invalid", "A comment needs some words.")
-            c.comments.push({ id: ++state.nextId, parent: a.comment.parent, who: "mira", agent: false, at: stamp(), body: a.comment.body, reactions: [], attachments: [] })
+            c.comments.push({ id: ++state.nextId, parent: a.comment.parent, who: "mira", agent: false, at: stamp(), body: heard && heard.alone ? "Voice note, 0:42" : a.comment.body, voice: heard, reactions: [], attachments: [] })
+            if (heard)
+                c.attachments.push({ id: heard.file, name: "voice.m4a", content_type: "audio/mp4", bytes: 168000, role: "file", comment: c.comments[c.comments.length - 1].id, created_at: stamp(), file: a.comment.voice })
             for (const f of a.comment.files || []) {
                 const name = String(f).split(/[\\/]/).pop()
                 const image = /\.(png|jpe?g|gif|webp)$/i.test(name)

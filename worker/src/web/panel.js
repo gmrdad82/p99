@@ -7,6 +7,8 @@ import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
 import { icon, laneInk, spaceEdge } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { CHAIN_SVG, PEN_SVG, answerBody, composed, drafts, goFirst, goPicked, inTime, markDisc, dropdown, dropStyle, pressed, pressing, stillIn, watchBack, len, motion, scrolling, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 
+import { clock, label, player, recorder, records } from "/_p99/voice.js?v=__P99_VERSION__";
+
 const V = "__P99_VERSION__";
 const asset = (path) => new URL(path + "?v=" + V, import.meta.url).href;
 if (typeof FontFace === "function" && document.fonts) {
@@ -150,6 +152,17 @@ const WORDS = {
   comment_hint: "Write a comment",
   comment_files: "Files",
   comment_send: "Send reply",
+  voice: "Voice note",
+  voice_record: "Record a voice note",
+  voice_stop: "Stop recording",
+  voice_recording: "Recording, up to 5 minutes",
+  voice_discard: "Discard the voice note",
+  voice_play: "Play",
+  voice_pause: "Pause",
+  voice_not_allowed: "P99 can't use the microphone here: allow it for this page in the browser.",
+  voice_no_mic: "No microphone was found.",
+  voice_failed: "The sound can't be played",
+  voice_not_made: "The voice note wasn't recorded; try again.",
   newest: "Newest first",
   oldest: "Oldest first",
   order_label: "Order of the discussion",
@@ -2595,13 +2608,16 @@ function entries(t, byId, mine) {
     if (x.c) {
       const c = x.c;
       const self = !!(me && c.author && c.author.email && me.email && c.author.email.toLowerCase() === me.email.toLowerCase());
-      const { files, text } = heldBy(c, byId);
+      const held = heldBy(c, byId);
+      const sound = held.files.find((a) => a.voice_ms);
+      const files = held.files, text = sound && held.text === label(sound.voice_ms) ? "" : held.text;
       const parent = c.parent_id == null ? null : said.get(c.parent_id) || false;
       return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-sum": files.map((a) => a.id).join(",") + (parent === null ? "" : parent ? "|q" : "|x"), "data-mine": self, "data-owner": ownerSaid(c.author) },
         h("p", { class: "p99-meta" }, faced(o.fields ? faceOf(c.author) : disc(c.author, 22), c.author), h("b", null, named(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
         parent === null ? null : quoted(parent, c.parent_id),
+        sound ? (sound.src ? player(sound.src, sound.voice_ms, voiceWords()) : h("p", { class: "p99-voice-none", text: say("voice") + ", " + clock(sound.voice_ms) })) : null,
         text ? h("div", { class: "p99-body", onclick: noteTap(files) }, chips(markdown(text, document, byId, !!(c.author && c.author.agent)), c.mentions)) : null,
-        noteFiles(files),
+        noteFiles(files.filter((a) => a !== sound)),
         reactBar(t.issue, c));
     }
     const ev = x.run[0].ev;
@@ -2846,19 +2862,26 @@ function takeFiles(form, target, input, list, count, after) {
   });
   return add;
 }
+function voiceWords() {
+  return Object.fromEntries(["voice", "record", "stop", "recording", "discard", "play", "pause", "not_allowed", "no_mic", "failed", "not_made"].map((k) => [k, say(k === "voice" ? k : "voice_" + k)]));
+}
 function commentForm(i, t) {
   const send = h("button", { type: "submit", class: "p99-ship", title: say("comment_send") });
   send.innerHTML = SHIP;
   send.append(h("span", { class: "p99-sr", text: say("comment_send") }));
   const input = h("input", { type: "file", name: "files", multiple: true });
+  const voice = records() ? recorder({ words: voiceWords(), changed: () => form && form.p99Keep && form.p99Keep(), refused: (text) => status(form, text) }) : null;
   const form = h("form", { class: "p99-comment-form", novalidate: true },
     gate(t),
     tileList("p99-file-list"),
+    voice && voice.row,
     h("div", { class: "p99-compose" },
+      voice && voice.mic,
       toolLabel("p99-clip", CLIP, input, say("comment_files")),
       h("label", { class: "p99-field" }, h("span", { class: "p99-sr", text: say("comment_label") }), sendKey(h("textarea", { name: "body", maxlength: "40000", rows: "1", placeholder: say("comment_hint") }), "comment")),
       send),
     statusLine());
+  form.p99Voice = voice;
   const pending = (form.p99Files = []);
   const add = takeFiles(form, form, input, pending, () => pending.length, () => form.p99Keep && form.p99Keep());
   mentionPick(form, i);
@@ -2867,12 +2890,14 @@ function commentForm(i, t) {
   if (kept.comment) form.elements.body.value = kept.comment;
   if (kept.reply) replying(form, kept.reply);
   if (kept.files) add(kept.files);
+  if (voice) voice.keep(kept.voice);
   const keep = () => {
     const files = pending.map((f) => f.file);
     const body = form.elements.body.value, c = form.p99Reply;
     drafts.put(id, {
       comment: body || undefined,
       files: files.length ? files : undefined,
+      voice: voice ? voice.kept() : undefined,
       reply: c ? { id: c.id, body: c.body, author: c.author && { username: c.author.username, name: c.author.name } } : undefined,
     });
   };
@@ -2887,13 +2912,15 @@ function submitComment(form, key) {
   if (form.p99Busy || pressed(send)) return;
   const body = form.elements.body.value.trim();
   const files = form.p99Files;
-  if (!body && !files.length) return form.elements.body.focus();
+  const voice = form.p99Voice && form.p99Voice.any() ? form.p99Voice : null;
+  if (!body && !files.length && !voice && !form.p99Comment) return form.elements.body.focus();
   if (over(body, 20000)) return refuse(form, form.elements.body, 20000);
   form.p99Busy = true;
   form.p99Uid = form.p99Uid || uid();
   status(form, say("sending"));
-  const made = form.p99Comment ? Promise.resolve(form.p99Comment) : retrying(() =>
-    call("POST", "/issues/" + enc(key) + "/comments", JSON.stringify({ client_uid: form.p99Uid, body, parent: form.p99Reply ? form.p99Reply.id : undefined })));
+  const post = (sound) => retrying(() =>
+    call("POST", "/issues/" + enc(key) + "/comments", JSON.stringify({ client_uid: form.p99Uid, body, parent: form.p99Reply ? form.p99Reply.id : undefined, voice: sound })));
+  const made = form.p99Comment ? Promise.resolve(form.p99Comment) : voice ? spoken(voice, key, form).then(post) : post();
   pressing(send, () => made.then((res) => {
     form.p99Comment = res;
     const items = files.map((f) => ({ uid: f.uid, role: "file", name: f.file.name || "file", blob: f.file, comment: res.id, done: f.done, dead: f.dead, err: f.err, ref: f }));
@@ -2904,7 +2931,8 @@ function submitComment(form, key) {
         status(form, refused(failed).trim() || say("upload_failed", { name: failed[0].name }), failed.some((x) => !x.dead) ? () => submitComment(form, key) : null);
         return;
       }
-      drafts.put(draftId(key), { comment: undefined, files: undefined, reply: undefined });
+      if (voice) voice.sent();
+      drafts.put(draftId(key), { comment: undefined, files: undefined, voice: undefined, reply: undefined });
       form.p99Uid = form.p99Comment = null;
       files.length = 0;
       form.elements.body.value = "";
@@ -2917,7 +2945,14 @@ function submitComment(form, key) {
   }).catch((e) => {
     form.p99Busy = false;
     status(form, problem(e), transient(e) ? () => submitComment(form, key) : null);
-  }), files.length ? UPLOAD_LIMIT : undefined);
+  }), files.length || voice ? UPLOAD_LIMIT : undefined);
+}
+function spoken(voice, key, form) {
+  return voice.finish().then((clip) => {
+    if (!clip) throw Object.assign(new Error(say("voice_not_made")), { status: 400 });
+    const name = "voice-note." + (clip.blob.type === "audio/ogg" ? "ogg" : "m4a");
+    return put(key, { uid: clip.uid, role: "file", name, blob: clip.blob, held: "voice" }, form).then(() => ({ file: clip.uid, ms: clip.ms }));
+  });
 }
 function options(list, word, current) {
   return list.map((v) => h("option", { value: v, selected: v === current, text: word(v) }));
@@ -3215,6 +3250,7 @@ function put(key, it, form) {
   let q = "?name=" + enc(it.name.slice(0, 200)) + "&role=" + it.role;
   if (it.mark != null) q += "&mark=" + it.mark;
   if (it.comment != null) q += "&comment=" + enc(it.comment);
+  if (it.held) q += "&for=" + it.held;
   const once = () => new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open("PUT", api("/issues/" + enc(key) + "/attachments/" + enc(it.uid) + q));

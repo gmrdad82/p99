@@ -399,6 +399,12 @@ pub struct CardComment {
     pub revision: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub voice: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_seconds: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_file: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -516,6 +522,8 @@ pub struct NewComment {
     pub parent: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answers: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice: Option<crate::voice::Voice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

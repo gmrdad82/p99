@@ -318,6 +318,11 @@ impl Client {
     }
 
     pub fn card_comment(&self, key: &str, comment: &NewComment) -> Result<CommentReply, String> {
+        if let Some(voice) = &comment.voice {
+            let place = ("for", Some("voice".to_owned()));
+            let (name, content_type, bytes) = &voice.sound;
+            self.put_file(key, &voice.file, name, content_type, bytes, place)?;
+        }
         let body = serde_json::to_value(comment).map_err(|e| e.to_string())?;
         let pq = format!("/v1/cards/{}/comments", segment(key)?);
         self.json("POST", &pq, Some(body))

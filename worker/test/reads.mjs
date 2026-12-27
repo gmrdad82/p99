@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { createServer, request } from "node:http";
-import { cpSync, existsSync, mkdirSync, openSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -90,6 +90,8 @@ export const BOUNDS = {
   "an agent writes to another (CLI)": 90,
   "an agent's files are checked (CLI)": 90,
   "a file for a turn goes up (CLI)": 60,
+  "a voice note's sound goes up (CLI)": 60,
+  "the comment of a voice note (CLI)": 160,
   "an agent writes to another with a file (CLI)": 130,
   "the open turns (sync)": 20,
   "a turn is sent (sync)": 50,
@@ -306,14 +308,14 @@ export async function startDev(port, more = []) {
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 export function client(port) {
-  const signed = async (method, path, { body, file, actor = { email: "ada@example.com", name: "Ada Lovelace", agent: true }, headers = {} } = {}) => {
+  const signed = async (method, path, { body, file, type = "text/plain", actor = { email: "ada@example.com", name: "Ada Lovelace", agent: true }, headers = {} } = {}) => {
     const bytes = file ? file : body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body));
     const hash = sha256(bytes);
     const actorText = Buffer.from(JSON.stringify(actor)).toString("base64url");
     const ts = Math.floor(Date.now() / 1000);
     const sig = createHmac("sha256", KEY).update(`v1\n${ts}\n${method}\n${path}\n${actorText}\n${hash}`).digest("hex");
     const sent = { "x-p99-version": "5.0.0", "x-p99-key-id": "p99", "x-p99-auth": `v1 ts=${ts},sig=${sig}`, "x-content-sha256": hash, "x-p99-actor": actorText, ...headers };
-    if (bytes.length) sent["content-type"] = file ? "text/plain" : "application/json";
+    if (bytes.length) sent["content-type"] = file ? type : "application/json";
     const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: sent, body: bytes.length ? bytes : undefined });
     return answer(res);
   };
@@ -456,6 +458,9 @@ export async function measure(port) {
   const fresh = await note("mail a new link (web Owner)", () => web("POST", `/_p99/api/codes/${other.json?.code?.id}/relink`, { body: {} }));
   await note("revoke a code (web Owner)", () => web("POST", `/_p99/api/codes/${fresh.json?.code?.id}/revoke`, { body: {} }));
   await note("comment (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/comments`, { body: { body: "Measured.", client_uid: "6f0a4a52-6b1c-4f7e-9d1e-1a2b3c4d5e6f" } }));
+  const heard = randomUUID();
+  await note("a voice note's sound goes up (CLI)", () => signed("PUT", `/_p99/v1/issues/${real}/attachments/${heard}?name=voice.ogg&role=file&for=voice`, { file: readFileSync(new URL("./fixtures/voice.ogg", import.meta.url)), type: "audio/ogg" }));
+  await note("the comment of a voice note (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/comments`, { body: { body: "", client_uid: randomUUID(), voice: { file: heard, ms: 3000 } } }));
   const device = (n) => ({ platform: "ios", token: String(n).repeat(64), environment: "sandbox", bundle: "com.pitomd.p99", name: "iPhone" });
   const mine = await note("register a device (web)", () => web("PUT", "/_p99/api/devices", { body: device(1) }));
   await note("register a device (web Editor)", () => web("PUT", "/_p99/api/devices", { token: EDITOR_SESSION, body: device(2) }));

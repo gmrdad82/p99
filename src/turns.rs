@@ -257,7 +257,7 @@ pub(crate) fn direct(
     args: &CardCommentArgs,
     to: &str,
 ) -> Result<(), String> {
-    let text = text_arg(&args.text)?;
+    let text = text_arg(args.text.as_deref().unwrap_or_default())?;
     let (client, space) = client_for(config, global)?;
     let key = asked_key(&args.key, &space)?;
     let Some(via) = client.acts() else {
@@ -467,6 +467,7 @@ pub(crate) fn answer(
         body: text,
         parent: asked.comment,
         answers: Some(asked.comment.unwrap_or(0)),
+        voice: None,
     };
     let reply = client.card_comment(&key, &request).map_err(refusal)?;
     wrote(&client, &space, &reply.key);

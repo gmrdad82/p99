@@ -9,17 +9,18 @@ The licence text and both copyright lines are in `qml/P99/fonts/OFL.txt`, shippe
 
 ## Qt
 
-The app links Qt 6 (QtCore, QtGui, QtQml, QtQuick, QtQuick.Controls, QtQuick.Layouts, QtQuick.Effects, QtQuick.Dialogs on desktops, Qt.labs.platform on phones, QtSvg, QtNetwork) under the GNU Lesser General Public License v3, unchanged: dynamically on Linux, macOS and Android, statically on iPhone and iPad (below). Qt's source is at https://code.qt.io/.
+The app links Qt 6 (QtCore, QtGui, QtQml, QtQuick, QtQuick.Controls, QtQuick.Layouts, QtQuick.Effects, QtQuick.Dialogs on desktops, Qt.labs.platform on phones, QtSvg, QtNetwork, QtMultimedia on Linux) under the GNU Lesser General Public License v3, unchanged: dynamically on Linux, macOS and Android, statically on iPhone and iPad (below). Qt's source is at https://code.qt.io/.
 
 ### The Linux package
 
 The Linux package (`ui/bin/package linux`) carries Qt 6.13.0 from qt.io's `gcc_64` build, unchanged, as shared libraries in `lib/` beside `p99-app`, with its plugins in `plugins/` and its QML modules in `qml/`. Every Qt file in it is offered under LGPL-3.0-only (or GPL-2.0 or GPL-3.0, or Qt's commercial licence), as Qt's own SBOM says; no GPL-only Qt module (the Wayland compositor, its buffer integrations, Qt Quick 3D and others) is in it. The libraries:
 
-- Qt 6.13.0, LGPL-3.0-only: Qt6Core, Qt6Gui, Qt6DBus, Qt6Network, Qt6OpenGL, Qt6Qml, Qt6QmlMeta, Qt6QmlModels, Qt6QmlWorkerScript, Qt6Quick, Qt6QuickControls2, Qt6QuickControls2Basic, Qt6QuickControls2BasicStyleImpl, Qt6QuickControls2Impl, Qt6QuickTemplates2, Qt6QuickDialogs2, Qt6QuickDialogs2QuickImpl, Qt6QuickDialogs2Utils, Qt6QuickEffects, Qt6QuickLayouts, Qt6QuickShapes, Qt6LabsFolderListModel, Qt6Svg, Qt6WaylandClient, Qt6XcbQpa;
-- the Qt plugins in `ui/package/linux/plugins.txt` (xcb, Wayland with xdg-shell, its EGL client and two decorations, offscreen, compose and IBus input, the desktop portal theme, JPEG, GIF and SVG images) and the QML modules the import scan finds, each LGPL-3.0-only;
-- ICU 73 (`icudata`, `icui18n`, `icuuc`), which Qt uses, under the Unicode licence.
+- Qt 6.13.0, LGPL-3.0-only: Qt6Core, Qt6Gui, Qt6DBus, Qt6Network, Qt6OpenGL, Qt6Qml, Qt6QmlMeta, Qt6QmlModels, Qt6QmlWorkerScript, Qt6Quick, Qt6QuickControls2, Qt6QuickControls2Basic, Qt6QuickControls2BasicStyleImpl, Qt6QuickControls2Impl, Qt6QuickTemplates2, Qt6QuickDialogs2, Qt6QuickDialogs2QuickImpl, Qt6QuickDialogs2Utils, Qt6QuickEffects, Qt6QuickLayouts, Qt6QuickShapes, Qt6LabsFolderListModel, Qt6Svg, Qt6Multimedia, Qt6WaylandClient, Qt6XcbQpa;
+- the Qt plugins in `ui/package/linux/plugins.txt` (xcb, Wayland with xdg-shell, its EGL client and two decorations, offscreen, compose and IBus input, the desktop portal theme, JPEG, GIF and SVG images, sound) and the QML modules the import scan finds, each LGPL-3.0-only;
+- ICU 73 (`icudata`, `icui18n`, `icuuc`), which Qt uses, under the Unicode licence;
+- FFmpeg's shared libraries, unchanged, as Qt Multimedia's build carries them, under LGPL-2.1-or-later: they record and play voice notes, and any of them can be replaced in `lib/`. Their source is at https://ffmpeg.org/ and in Qt's SBOM for Qt Multimedia.
 
-The package carries the licence texts in `licenses/` (`LGPL-3.0-only.txt`, `GPL-3.0-only.txt`, `ICU.txt`) and Qt's SBOMs for the four Qt repositories it takes from in `licenses/qt/`, which name every third-party part inside those Qt libraries with its licence.
+The package carries the licence texts in `licenses/` (`LGPL-3.0-only.txt`, `GPL-3.0-only.txt`, `ICU.txt`) and Qt's SBOMs for the five Qt repositories it takes from in `licenses/qt/`, which name every third-party part inside those Qt libraries with its licence.
 
 Relinking: `p99-app` loads Qt from `lib/` beside it at run time (its RUNPATH is `/lib`), so any of those libraries can be replaced with your own build of Qt 6.13, changed or not, by putting it in `lib/` or on `LD_LIBRARY_PATH`. The app itself, with its Rust part, is built from this repository's source, which is MIT, so it can also be rebuilt and linked against a changed Qt with `ui/bin/package linux` and `P99_QT=<your Qt>`. Qt 6.13.0's source is at https://download.qt.io/official_releases/qt/6.13/6.13.0/ and https://code.qt.io/.
 

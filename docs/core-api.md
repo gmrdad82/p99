@@ -212,6 +212,13 @@ pub struct CommentView {
     pub reactions: Vec<ReactionView>,
     pub attachments: Vec<i64>,
     pub to: Option<String>,    // the agent it is said to, such as "codex"; None on an ordinary comment
+    pub voice: Option<VoiceView>, // a voice note
+}
+
+pub struct VoiceView {
+    pub file: i64,             // the sound's attachment id
+    pub ms: u64,               // its length
+    pub alone: bool,           // nothing was typed with it: the body is only its label
 }
 
 pub struct ReactionView {
@@ -327,6 +334,7 @@ pub struct NewComment {
     pub body: String,          // markdown; @username mentions
     pub parent: Option<i64>,   // a reply
     pub files: Vec<PathBuf>,   // shown under the comment; left out of the JSON: none
+    pub voice: Option<PathBuf>, // an .m4a or .ogg sound, five minutes at most: a voice note
 }
 
 pub struct CardEdit {          // None: unchanged
@@ -338,6 +346,8 @@ pub struct CardEdit {          // None: unchanged
 ```
 
 `comment` with `files` reads and checks every file first (a file, not empty, at most 20 MB, at most 30 of them): one that fails is an `Invalid` naming it and nothing is written. Then it writes the comment and attaches the files to it. `CardChanged` comes once they are all up. When one fails, `WriteFailed` names it and the comment stays; calling `comment` again with the same words and files in the same run writes no second comment and sends only what is missing. With the space out of reach the comment and its files wait in the outbox together.
+
+With `voice` the comment is a voice note and `body` may be empty: it then reads `Voice note, 0:42`. The sound is read during the call, so the caller may delete its file once `comment` answers. It goes up with the comment, never on its own, and waits with it in the outbox.
 
 `answer_ask` is the go and no buttons on an agreed plan or where the two don't agree, on the card and in Waiting on you (the bridge's `answerAsk`), with `talk_at` the `at` of the talk on screen, so a go on a plan that changed meanwhile is refused, and `with`, on a go, one of the talk's `builders`: the agent that gets it (without it, the one that opened the talk): it is sent at once, not queued (offline it answers `Offline`), and the reader hears it as a ping of reason `owner-answer`. `mark` is `"check"`, `"cross"` or `None` (clear). `due` is `YYYY-MM-DD` or `None` (clear). `assign(None)` unassigns.
 

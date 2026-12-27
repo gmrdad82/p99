@@ -552,6 +552,11 @@ fn fixture(name: &str) -> Home {
 fn every_example_in_the_skill_runs_as_written_against_the_fixture() {
     let home = fixture("skill-examples");
     std::fs::write(home.dir.join("shot.png"), "a picture").unwrap();
+    std::fs::write(
+        home.dir.join("note.m4a"),
+        include_bytes!("../worker/test/fixtures/voice.ogg"),
+    )
+    .unwrap();
     let mut ran = 0;
     let mut failed = Vec::new();
     for name in FILES {

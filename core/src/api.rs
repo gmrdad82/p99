@@ -265,6 +265,22 @@ pub struct CommentView {
     pub attachments: Vec<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<VoiceView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceView {
+    pub file: i64,
+    pub ms: u64,
+    pub alone: bool,
+}
+
+impl VoiceView {
+    pub fn of(file: i64, ms: u64, body: &str) -> VoiceView {
+        let alone = body.trim() == crate::voice::label(ms);
+        VoiceView { file, ms, alone }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -424,6 +440,8 @@ pub struct NewComment {
     pub parent: Option<i64>,
     #[serde(default)]
     pub files: Vec<PathBuf>,
+    #[serde(default)]
+    pub voice: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1752,10 +1770,20 @@ impl Core {
             Value::String(name) => Some(folks.person(reporter, name.clone(), false)),
             _ => None,
         };
+        let sounds: HashMap<i64, u64> = thread
+            .attachments
+            .iter()
+            .filter_map(|a| Some((a.id, a.voice_ms?)))
+            .collect();
         let comments = thread
             .comments
             .into_iter()
             .map(|c| CommentView {
+                voice: c.voice_file.map(|file| {
+                    let said = c.voice_seconds.unwrap_or_default() * 1000;
+                    let ms = sounds.get(&file).copied().unwrap_or(said);
+                    VoiceView::of(file, ms, &c.body)
+                }),
                 id: c.id,
                 parent: c.parent_id,
                 author: folks
@@ -2215,14 +2243,20 @@ impl Core {
         if let Some(demo) = &self.demo {
             return demo.comment(card, comment);
         }
-        let body = blank(&comment.body).ok_or_else(|| invalid("a comment needs words"))?;
+        let sound = comment.voice.as_deref().map(crate::voice::Sound::read);
+        let sound = sound.transpose().map_err(invalid)?;
+        let body = blank(&comment.body)
+            .or_else(|| sound.as_ref().map(|s| crate::voice::label(s.ms)))
+            .ok_or_else(|| invalid("a comment needs words"))?;
         crate::wire::check_files(&comment.files).map_err(invalid)?;
         let found = self.located(card)?;
+        let client_uid = crate::client::uid();
         let wire = WireComment {
             answers: None,
-            client_uid: crate::client::uid(),
             body,
             parent: comment.parent,
+            voice: sound.map(|s| s.for_comment(&client_uid)),
+            client_uid,
         };
         self.with_space(&card.space, |merged, at| {
             merged.comment(at, &found.key, wire, comment.files.clone())

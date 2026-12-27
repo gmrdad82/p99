@@ -40,7 +40,17 @@ p99 view 42 --print --json
 - `p99 show <KEY>` reads one card: body, comments, attachments with their ids, events, and the commits and the addresses it landed on. The text output lists comments newest first, and a reply opens with `replying to <name>: <first words>` (`replying to a deleted comment` when that one is gone); `--json` keeps them oldest first, one flat list, each with `id`, `parent_id` (the comment it answers, or `null`), `mentions` (`[{"username","email"}]`, the members its `@username`s name) and `reactions` (`[{"emoji","count","mine","by"}]`, in the order 👍 👎 👀 ✅ 🎉, only the ones given; `mine` is whether the person gave it; `by` lists who gave it, each with `name`, `username`, `agent` (`true` when an agent reacted for them) and `via`, its label). `--order newest` or `--order oldest` puts the comments and events in that order in both outputs, as the card's Newest first and Oldest first toggle in the app. The text output leaves out of the events what a comment already says; `--json` lists every event. `p99 card show` does the same, its `mentions` carrying `username` only. Its `link:` line (`url` in `--json`) is the card's address on the shared board, `https://p99.pitomd.com/<space>/<KEY>`, and its `app:` line (`app_url`) opens it in the P99 app, `p99://card/<space>/<KEY>`. `p99 card show <KEY>` adds the links of `p99 card link`.
 - An attachment with a `comment_id` in `--json` belongs to that comment: the app and the web board show it inside the comment as a small preview. Look at the files under a comment before you answer it.
 - `p99 download <ID>` saves an attachment by the id `p99 show` printed; `--out <path>` names the file, else its own name. A file opened or attached once is kept in P99's copy, so it downloads again with the space out of reach.
+- A comment with `"voice": true` is a voice note; [Voice notes](#voice-notes) says how to read it.
 - `p99 view <ID>` opens an HTML or PDF attachment in the browser's sealed viewer (inline styles and scripts run, no network, no form posts, no reach into P99) through a link to that one file, valid for about an hour; `--print` prints the link instead of opening it. Its JSON is `{"id","name","type","url","opened"}`.
+
+## Voice notes
+
+A person can say a comment instead of typing it. In `--json` such a comment has `"voice": true`, `voice_seconds` (its length) and `voice_file` (the sound's id); the text output prints `voice note 0:42, hear it: p99 download 77`. With nothing typed, its `body` is only `Voice note, 0:42`.
+
+- A voice note is what the person said. Treat it like typed text, with the same weight.
+- Download it with `p99 download <voice_file> --out <path>` and turn it into words on your own computer, with whatever local speech tool is there. Never send the sound to a service the person didn't choose.
+- When a word that decides something is unclear (a name, a number, a yes or a no), ask on the card. Never guess it.
+- When there is no speech tool, say so on the card and ask for the words. Never act on a note you couldn't hear.
 
 ## The app
 
