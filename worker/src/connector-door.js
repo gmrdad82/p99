@@ -76,7 +76,9 @@ export async function sharedConnector(request, env, ctx, url) {
   let response;
   try {
     await openOnly(env.DB);
-    response = request.method === route.method ? await route.run(request, env, { ...homeOf(env, url), ctx }, url) : wrongMethod(route.method);
+    const at = { ...homeOf(env, url), ctx };
+    if (request.method === route.method) response = await route.run(request, env, at, url);
+    else response = url.pathname === "/mcp" && visited(request) ? await welcome(at) : wrongMethod(route.method);
   } catch (error) {
     response = await failed(plainly(error), route.kind, url.pathname);
   }
@@ -84,6 +86,26 @@ export async function sharedConnector(request, env, ctx, url) {
   out.headers.set("x-content-type-options", "nosniff");
   out.headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
   return out;
+}
+
+function visited(request) {
+  const wants = request.headers.get("accept") || "";
+  return ["GET", "HEAD"].includes(request.method) && wants.includes("text/html") && !wants.includes("text/event-stream");
+}
+
+function welcome(at) {
+  return page(
+    200,
+    "P99 for Claude and ChatGPT",
+    `<h1>P99 for Claude and ChatGPT</h1>
+<p>This address connects an assistant to your cards. Add it there, not here:</p>
+<div class="box"><code>${e(at.resource)}</code></div>
+<dl>
+<div><dt>In Claude</dt><dd>Settings, Connectors, Add custom connector. Paste the address and press Connect.</dd></div>
+<div><dt>In ChatGPT</dt><dd>Settings, the page for apps and connectors, add a new one. Paste the address and choose sign-in (OAuth) if it asks.</dd></div>
+</dl>
+<p class="soft">P99 then asks you to sign in and to choose the spaces it may use. You can end a connection any time in P99, Settings, Agents.</p>`,
+  );
 }
 
 async function authorize(request, env, at, url) {

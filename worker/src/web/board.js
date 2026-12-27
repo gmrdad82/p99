@@ -346,6 +346,7 @@ function paintNow() {
   if (!B.data || !B.el) return;
   if ((B.drag && B.drag.up) || B.touching || B.sliding || B.rolling) { B.later = true; return; }
   B.strip = typeof B.ctx.strip === "function" ? B.ctx.strip(B.data.cards) : null;
+  dropStranger();
   const k = keepScroll();
   const was = B.drawn;
   if (was) B.seenAt[was] = k;
@@ -662,12 +663,35 @@ function setWho(name) {
   paint();
 }
 
+function ableHere() {
+  const some = chosen();
+  if (!some.length || !B.folk.size) return null;
+  const able = new Set();
+  for (const p of some) {
+    const name = p.short ?? p.name;
+    const here = [...B.folk.values()].filter((f) => !f.space || !p.space || f.space === p.space);
+    if (!here.length) return null;
+    for (const f of here) if (f.projects == null || f.projects.includes(name)) able.add(String(f.username).toLowerCase());
+  }
+  return able;
+}
+
+function dropStranger() {
+  if (!B.who || B.view !== "board") return;
+  const able = ableHere();
+  if (!able || able.has(B.who)) return;
+  B.who = "";
+  noteView(false);
+}
+
 function holders() {
   const by = new Map();
+  const able = ableHere();
   for (const c of B.data ? B.data.cards : []) {
     const a = person(c.assignee);
     if (!real(a) || closes(lanes()[laneAt(c)]) || !inSpace(c) || !kept(c)) continue;
     const key = String(a.username).toLowerCase();
+    if (able && !able.has(key)) continue;
     const at = by.get(key) || { key, who: { ...a, space: c.space }, n: 0 };
     at.n++;
     by.set(key, at);
@@ -756,16 +780,39 @@ function projectDot() {
   return p && !more ? projectIcon(h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }), p.tint, p.space) : null;
 }
 
+const STRIP_MOST = 7;
+
+function spaceStrip(w, within) {
+  const joined = w ? w.spaces.filter((s) => s.joined) : [];
+  if (joined.length < 2) {
+    const own = joined[0] || (typeof B.ctx.phone === "function" ? { handle: "here", name: B.ctx.phone().space } : null);
+    return own && own.name ? h("span", { class: "sone" }, spaceBadge(own.handle, own.name, 28), h("b", { class: "el", text: own.name })) : null;
+  }
+  const most = within ? 4 : STRIP_MOST;
+  const shown = joined.slice(0, joined.length > most ? most - 1 : most);
+  const at = joined.findIndex((s) => s.handle === w.pick);
+  if (at >= shown.length) shown[shown.length - 1] = joined[at];
+  const rest = joined.length - shown.length;
+  return h("div", { class: "sstrip", role: "group", "aria-label": t("spaces"), "data-one": w.pick ? "" : null },
+    shown.map((s) => { const on = w.pick === s.handle; return h("button", { type: "button", class: "sspot", "data-keep": "space:" + s.handle, "data-space": s.handle, "aria-pressed": String(on), "aria-label": s.name, title: on ? s.name + " · " + t("all_spaces") : s.name, onclick: () => B.ctx.only(on ? null : s.handle) }, bareBadge(s)); }),
+    rest > 0 ? h("button", { type: "button", class: "sspot smore", "data-keep": "space+", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": t("spaces_more", { n: rest }), title: t("spaces_more", { n: rest }), onclick: (e) => B.ctx.pick(e.currentTarget) }, "+" + rest) : null);
+}
+
+function bareBadge(s) {
+  const e = spaceBadge(s.handle, s.name, 28);
+  e.removeAttribute("title");
+  return e;
+}
+
 function paintTop() {
   if (cls() === "narrow") return B.top.replaceChildren();
   const [title, sub] = titleNow();
   const w = spacesNow();
-  const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
   const board = B.view === "board";
   const within = listed() && chosen().length > 0;
   const name = board && cls() === "medium"
     ? h("div", { class: "title", title: sub }, projectButton(title, projectDot()))
-    : h("div", { class: "title crumbs" }, w && cls() === "wide" ? [h("span", { class: "crumb el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "cut", "aria-hidden": "true", text: "/" })] : null, within ? projectDot() : null, h("span", { class: "t el", title: within ? title : null, text: within ? title : board ? t("board") : title }));
+    : h("div", { class: "title crumbs" }, cls() === "wide" ? spaceStrip(w, within) : null, within ? projectDot() : null, within || !board ? h("span", { class: "t el", title: within ? title : null, text: title }) : null);
   const add = adding() ? h("button", { type: "button", class: "btn primary p99-board-new", "aria-label": t("new_card"), title: cls() === "medium" ? t("new_card") : null, onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
   if (cls() === "medium") put(B.top, name, B.findBox, board ? [filterChips(), filterButton()] : null, B.liveBox, add);
   else put(B.top, name, h("span", { class: "spacer" }), B.liveBox, B.findBox, add);
@@ -2349,8 +2396,18 @@ const CSS = BASE_CSS + FRAME_CSS + `
 .top .title{flex:0 1 auto;min-width:calc(120*var(--u));max-width:calc(420*var(--u))}
 .top .title .t{font-size:calc(14*var(--u));font-weight:600}
 .crumbs{display:flex;align-items:center;gap:calc(10*var(--u))}
-.crumbs .crumb{color:var(--d-soft);font-weight:500}
-.crumbs .cut{color:var(--d-faint)}
+.sone{display:flex;align-items:center;gap:calc(10*var(--u));min-width:0;font-size:calc(14*var(--u))}
+.sstrip{flex:none;display:flex;align-items:center;gap:calc(12*var(--u));padding:0 calc(4*var(--u)) 0 0}
+.sstrip+*{margin-left:calc(4*var(--u))}
+.sspot{position:relative;flex:none;display:grid;place-items:center;width:calc(28*var(--u));height:calc(28*var(--u));padding:0;border:0;border-radius:var(--space-corner);background:transparent;color:var(--d-ink);cursor:pointer}
+.sspot::before{content:"";position:absolute;inset:calc(-6*var(--u))}
+.sspot .sbadge{transition:opacity .16s ${EASE}}
+.sspot::after{content:"";position:absolute;inset:calc(-4*var(--u));border:calc(2*var(--u)) solid var(--d-accent);border-radius:var(--space-corner);opacity:0;transition:opacity .16s ${EASE};pointer-events:none}
+.sspot[aria-pressed=true]::after{opacity:1}
+.sstrip[data-one] .sspot[aria-pressed=false] .sbadge{opacity:.45}
+.sstrip[data-one] .sspot[aria-pressed=false]:is(:hover,:focus-visible) .sbadge{opacity:.85}
+.smore{background:var(--d-raised);color:var(--d-soft);font-size:calc(12*var(--u));font-weight:600}
+@media (pointer:coarse){.sstrip{gap:calc(var(--touch) - 28*var(--u))}.sspot::before{inset:calc((28*var(--u) - var(--touch))/2)}}
 .crumbs .t{flex:0 1 auto;min-width:0}
 .top .searchwrap{flex:0 1 calc(280*var(--u));min-width:calc(160*var(--u))}
 .slash{position:absolute;right:calc(7*var(--u));top:50%;transform:translateY(-50%);display:grid;place-items:center;min-width:calc(18*var(--u));height:calc(18*var(--u));border:1px solid var(--d-edge);border-radius:calc(5*var(--u));color:var(--d-soft);font-size:calc(11*var(--u));font-family:var(--font-mono,"P99 Mono",ui-monospace,monospace);line-height:1;pointer-events:none}

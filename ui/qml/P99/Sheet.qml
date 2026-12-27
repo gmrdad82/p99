@@ -124,6 +124,7 @@ Item {
         Column {
             id: col
             property string q: ""
+            readonly property var matches: Backend.peopleForCards(col.q, sheet.targets)
             width: parent ? parent.width : 0
             Field {
                 x: Theme.gapLarge
@@ -134,7 +135,7 @@ Item {
                 Component.onCompleted: if (!Theme.touch) forceActiveFocus()
                 Tag { name: "assign:search" }
                 Keys.onReturnPressed: {
-                    const list = Backend.peopleMatching(col.q, sheet.card ? sheet.card.space : "")
+                    const list = col.matches
                     if (list.length) {
                         sheet.each(k => Backend.assign(k, list[0].username))
                         sheet.close()
@@ -159,7 +160,7 @@ Item {
                 TapHandler { onTapped: { sheet.each(k => Backend.assign(k, "")); sheet.close() } }
             }
             Repeater {
-                model: Backend.peopleMatching(col.q, sheet.card ? sheet.card.space : "")
+                model: col.matches
                 Rectangle {
                     id: prow
                     required property var modelData
@@ -553,7 +554,7 @@ Item {
                 width: parent.width - Theme.gapLarge * 2
                 spacing: 6
                 Repeater {
-                    model: { Backend.peopleRev; return [{ username: "", name: "Anyone" }].concat(Backend.peopleBySpace[Backend.space] || []) }
+                    model: [{ username: "", name: "Anyone" }].concat(Backend.peopleHere())
                     Chip { required property var modelData; text: modelData.username === "" ? "Anyone" : modelData.username; selected: Backend.assignee === modelData.username; onClicked: Backend.setAssignee(modelData.username); Tag { name: "filter:person:" + modelData.username } }
                 }
             }

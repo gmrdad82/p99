@@ -37,6 +37,12 @@ test("the two documents name the shared board, and every address has one method"
     const done = await b.send(path, { method });
     assert.deepEqual([done.status, done.headers.get("allow")], [405, allow], `${method} ${path}`);
   }
+  const seen = await b.send("/mcp", { headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
+  assert.equal(seen.status, 200, "a person who opens the address in a browser reads what it is for");
+  assert.match(seen.headers.get("content-type"), /^text\/html/);
+  assert.match(seen.text, new RegExp(`<code>${BOARD}/mcp</code>`));
+  assert.doesNotMatch(seen.text, /<script/);
+  assert.equal((await b.send("/mcp", { headers: { accept: "text/event-stream, text/html" } })).status, 405, "an assistant that asks for a stream is told as before");
   const first = await b.send("/mcp", { method: "POST", body: "{}" });
   assert.equal(first.status, 401);
   assert.match(first.headers.get("www-authenticate"), new RegExp(`resource_metadata="${BOARD}/.well-known/oauth-protected-resource/mcp"`));

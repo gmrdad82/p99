@@ -8,16 +8,7 @@ Item {
     readonly property int step: Theme.touch ? 20 : 23
     readonly property int most: Theme.touch ? 4 : 5
     readonly property var all: {
-        Backend.peopleRev
-        const seen = {}
-        const out = []
-        const lists = Backend.allSpaces ? Object.values(Backend.peopleBySpace) : [Backend.peopleBySpace[Backend.space] || []]
-        for (const list of lists)
-            for (const p of list)
-                if (!seen[p.username]) {
-                    seen[p.username] = true
-                    out.push(p)
-                }
+        const out = Backend.peopleHere()
         const at = out.findIndex(p => p.username === Backend.assignee)
         return at >= most ? [out[at]].concat(out.filter((p, i) => i !== at)) : out
     }

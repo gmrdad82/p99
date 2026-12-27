@@ -102,7 +102,7 @@ let styled = null;
 async function pageHeaders(live) {
   styled ??= `'sha256-${base64(await crypto.subtle.digest("SHA-256", K.encoder.encode(STYLE)))}'`;
   const policy = live
-    ? `default-src 'none'; script-src 'self'; style-src 'self' ${styled}; img-src 'self' data:; font-src 'self'; connect-src 'self' https:${live.plain ? " http:" : ""}; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`
+    ? `default-src 'none'; script-src 'self'; style-src 'self' ${styled}; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:${live.plain ? " http:" : ""}; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`
     : `default-src 'none'; style-src ${styled}; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`;
   return {
     "content-type": "text/html; charset=utf-8",

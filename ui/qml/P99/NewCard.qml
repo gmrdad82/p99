@@ -14,7 +14,7 @@ Rectangle {
     readonly property var choices: Backend.allProjects
     readonly property var chosen: choices[where] || null
     readonly property int where: place ? choices.findIndex(p => p.space === place.space && p.name === place.name) : -1
-    readonly property var people: chosen ? Backend.peopleMatching("", chosen.space) : []
+    readonly property var people: chosen ? Backend.peopleMatching("", chosen.space, chosen.name) : []
 
     color: Theme.panel
     radius: full ? 0 : Theme.radiusLarge
@@ -42,6 +42,7 @@ Rectangle {
     }
 
     onChoicesChanged: settlePlace()
+    onPeopleChanged: if (assignee.length && people.length && !people.some(p => p.username === assignee)) assignee = ""
 
     function create() {
         if (!chosen) {
