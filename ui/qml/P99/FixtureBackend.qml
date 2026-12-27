@@ -635,7 +635,7 @@ QtObject {
                 summary: summary(c), page: c.page || null,
                 filed_by: personOf(c.reporter, c.agent, c.via), assignee: c.assignee ? personOf(c.assignee, false) : null,
                 body: c.body, body_html: "", mark_note: c.markNote || null,
-                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent, m.via), body: m.body, body_html: "", internal: m.internal, created_at: m.at, reactions: m.reactions, attachments: m.attachments, revision: 1, to: m.to || null })),
+                comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent, m.via), body: m.body, body_html: "", created_at: m.at, reactions: m.reactions, attachments: m.attachments, revision: 1, to: m.to || null })),
                 turns: c.turns || [], talk: c.talk || null, answer_to: c.answerTo ? { comment: c.answerTo.comment, author: personOf(c.answerTo.who, false), at: c.answerTo.at } : null,
                 attachments: c.attachments.map(x => ({ id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: x.comment, created_at: x.created_at, path: x.away ? null : Fx.file(x.file) })),
                 events: c.events.map(e => ({ kind: e.kind, actor: personOf(e.who, e.agent, e.via), at: e.at, said: e.said, detail: {} })),
@@ -717,7 +717,7 @@ QtObject {
             const c = find(a.card)
             if (!String(a.comment.body || "").trim().length)
                 fail("Invalid", "A comment needs some words.")
-            c.comments.push({ id: ++state.nextId, parent: a.comment.parent, who: "mira", agent: false, at: stamp(), body: a.comment.body, internal: !!a.comment.internal, reactions: [], attachments: [] })
+            c.comments.push({ id: ++state.nextId, parent: a.comment.parent, who: "mira", agent: false, at: stamp(), body: a.comment.body, reactions: [], attachments: [] })
             for (const f of a.comment.files || []) {
                 const name = String(f).split(/[\\/]/).pop()
                 const image = /\.(png|jpe?g|gif|webp)$/i.test(name)
@@ -818,7 +818,7 @@ QtObject {
             if (a.talkAt && c.talk && c.talk.at !== a.talkAt)
                 fail("Invalid", "What you read here changed meanwhile, so nothing was said: read the card again.")
             const said = (a.with ? "Go with " + Agents.agentOf(a.with).name + "." : a.go ? "Go." : "No.") + (a.note ? " " + a.note : "")
-            c.comments.push({ id: ++state.nextId, parent: null, who: "mira", agent: false, at: stamp(), body: said, internal: false, reactions: [], attachments: [] })
+            c.comments.push({ id: ++state.nextId, parent: null, who: "mira", agent: false, at: stamp(), body: said, reactions: [], attachments: [] })
             touched(c, "commented")
             if (c.talk) {
                 const turn = (kind, from, to) => ({ id: ++state.nextId, kind: kind, comment: c.talk.comment, revision: 1, from: from, to: to, state: "waiting", opened_at: stamp(), unseen_at: null, mine: true })

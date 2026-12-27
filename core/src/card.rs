@@ -390,7 +390,6 @@ pub struct CardComment {
     pub parent_id: Option<i64>,
     pub author: Person,
     pub body: String,
-    pub internal: bool,
     pub created_at: String,
     #[serde(default)]
     pub mentions: Vec<CardMention>,
@@ -413,6 +412,10 @@ pub struct CardEvent {
     pub detail: Value,
     pub by: Option<Person>,
     pub at: String,
+}
+
+pub fn repeats_a_comment(kind: &str, detail: &Value) -> bool {
+    kind == "comment" || kind == "attachment" && detail["comment_id"].is_i64()
 }
 
 fn events_today<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<CardEvent>, D::Error> {
@@ -507,7 +510,6 @@ pub struct NewLink {
 pub struct NewComment {
     pub client_uid: String,
     pub body: String,
-    pub internal: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1096,7 +1098,7 @@ mod tests {
     fn every_reply_round_trips_unchanged() {
         let person = r#"{"name":"Grace Hopper","username":"grace","agent":false,"via":null}"#;
         let comment = format!(
-            r#"{{"id":7,"parent_id":null,"author":{person},"body":"why","internal":false,"created_at":"2026-10-22T08:10:00.000Z","mentions":[]}}"#
+            r#"{{"id":7,"parent_id":null,"author":{person},"body":"why","created_at":"2026-10-22T08:10:00.000Z","mentions":[]}}"#
         );
         let mut with_body: Value = serde_json::from_str(CARD).unwrap();
         with_body["body"] = Value::from("Every track.");

@@ -627,8 +627,6 @@ form.p99-pick .p99-empty { margin: 0; font-size: var(--p99-text-sm); }
   background: var(--p99-raised);
   animation: p99-in var(--p99-motion-base) var(--p99-ease-enter) both;
 }
-.p99-comment[data-internal] { border-style: dashed; background: color-mix(in srgb, var(--p99-status-warning) 7%, var(--p99-raised)); }
-.p99-internal { color: var(--p99-status-warning); font-weight: var(--p99-weight-bold); }
 .p99-event { display: grid; gap: calc(6*var(--u)); padding: calc(8*var(--u)) calc(12*var(--u)); border: 1px solid var(--p99-rule); border-radius: var(--p99-radius-md); background: color-mix(in srgb, var(--p99-ink) 2.5%, var(--p99-raised)); color: var(--p99-muted); font-size: calc(13*var(--u)); line-height: 1.45; animation: p99-in var(--p99-motion-base) var(--p99-ease-enter) both; }
 .p99-event-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 calc(8*var(--u)); margin: 0; }
 .p99-event-head b { color: var(--p99-ink); font-weight: var(--p99-weight-semi); }

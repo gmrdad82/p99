@@ -42,7 +42,7 @@ Rectangle {
             return
         sending = about
         arriving = { where: where, text: text, after: (Backend.cardData.comments || []).reduce((n, c) => Math.max(n, c.id), 0) }
-        Backend.comment(card.key, text, Nav.replyTo, Nav.replyInternal, () => {
+        Backend.comment(card.key, text, Nav.replyTo, () => {
             sending = ""
             Nav.sentReply(where, text, files)
         }, () => {
@@ -802,7 +802,7 @@ Rectangle {
                 Btn {
                     visible: detail.writable
                     look: "plain"
-                    glyph: "clip"
+                    glyph: "paperclip"
                     text: "Attach"
                     busy: detail.card !== null && Backend.uploading(detail.card.key)
                     onClicked: Nav.sheet = "attach"
@@ -945,24 +945,13 @@ Rectangle {
                         width: parent.width - entry.indent
                         height: entry.model.type === "comment" ? Math.max(40, reacts.y + reacts.height) : 0
 
-                        Rectangle {
-                            visible: entry.model.internal
-                            x: -8
-                            y: -6
-                            width: parent.width + 16
-                            height: parent.height + 4
-                            radius: Theme.radius
-                            color: Theme.tint(Theme.warn, Theme.dark ? 0.1 : 0.07)
-                        }
-
-                        Face { who: entry.model.who; url: entry.model.avatar; name: entry.model.name; person: entry.model.who.length ? entry.model.who : entry.model.name; agent: entry.model.agent; via: entry.model.via; size: Math.round(note.column * (note.least - (entry.model.depth > 0 ? 10 : 12)) / note.least); ground: entry.model.internal ? Qt.tint(Theme.panel, Theme.tint(Theme.warn, Theme.dark ? 0.1 : 0.07)) : Theme.panel }
+                        Face { who: entry.model.who; url: entry.model.avatar; name: entry.model.name; person: entry.model.who.length ? entry.model.who : entry.model.name; agent: entry.model.agent; via: entry.model.via; size: Math.round(note.column * (note.least - (entry.model.depth > 0 ? 10 : 12)) / note.least); ground: Theme.panel }
                         Row {
                             x: note.column
                             spacing: 6
                             height: Theme.fit(22)
                             Words { text: entry.model.who.length ? entry.model.who : entry.model.name; strong: true; anchors.verticalCenter: parent.verticalCenter }
                             Words { text: "· " + Backend.ago(entry.model.at); size: Theme.small; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
-                            Pill { visible: entry.model.internal; text: "Internal"; tone: "warn"; anchors.verticalCenter: parent.verticalCenter }
                         }
                         MdView {
                             id: words
@@ -1076,7 +1065,7 @@ Rectangle {
         readonly property real pad: Nav.keyboard <= 0 ? Nav.safeBottom : 0
         readonly property real step: replyHead.height > 0 ? 4 : 0
         width: parent.width
-        height: replyHead.height + step + clips.height + box.height + Theme.gapMedium * 2 + pad
+        height: replyHead.height + step + clips.height + field.height + Theme.gapMedium * 2 + pad
         color: Theme.panel
         bottomLeftRadius: detail.bottomLeftRadius
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }
@@ -1086,15 +1075,14 @@ Rectangle {
             x: detail.full ? Theme.gapMedium : detail.side - 4
             y: Theme.gapMedium
             width: parent.width - x * 2
-            height: Nav.replyTo > 0 || Nav.replyInternal ? 28 : 0
+            height: Nav.replyTo > 0 ? 28 : 0
             visible: height > 0
             Row {
                 spacing: 8
                 anchors.verticalCenter: parent.verticalCenter
-                Icon { visible: Nav.replyTo > 0; name: "reply"; size: 14; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
-                Words { visible: Nav.replyTo > 0; text: detail.replyRow ? "Replying to " + (detail.replyRow.who || detail.replyRow.name) : ""; size: Theme.small; tone: "soft"; anchors.verticalCenter: parent.verticalCenter }
-                Words { visible: Nav.replyTo > 0; text: "Cancel"; size: Theme.small; tone: "accent"; anchors.verticalCenter: parent.verticalCenter; TapHandler { onTapped: Nav.replyTo = 0 } }
-                Pill { visible: Nav.replyInternal; text: "Internal note: not mailed to whoever filed it"; tone: "warn"; anchors.verticalCenter: parent.verticalCenter }
+                Icon { name: "reply"; size: 14; colour: Theme.faint; anchors.verticalCenter: parent.verticalCenter }
+                Words { text: detail.replyRow ? "Replying to " + (detail.replyRow.who || detail.replyRow.name) : ""; size: Theme.small; tone: "soft"; anchors.verticalCenter: parent.verticalCenter }
+                Words { text: "Cancel"; size: Theme.small; tone: "accent"; anchors.verticalCenter: parent.verticalCenter; TapHandler { onTapped: Nav.replyTo = 0 } }
             }
         }
 
@@ -1136,46 +1124,74 @@ Rectangle {
             anchors.leftMargin: detail.full ? Theme.gapMedium : detail.side - 4
             anchors.rightMargin: detail.full ? Theme.gapMedium : detail.side - 4
             spacing: Theme.gap
-            Btn {
-                look: Nav.replyInternal ? "plain" : "ghost"
-                glyph: "lock"
-                text: ""
-                Layout.alignment: Qt.AlignBottom
-                onClicked: Nav.replyInternal = !Nav.replyInternal
-                Tag { name: "detail:internal" }
-            }
-            Btn {
-                look: "ghost"
-                glyph: "clip"
-                text: ""
-                Layout.alignment: Qt.AlignBottom
-                Layout.leftMargin: Theme.touch ? -Theme.gap : 0
-                busy: detail.card !== null && Backend.sendingFiles(detail.card.key)
-                Accessible.name: "Add files to this comment"
-                ToolTip.visible: hovered && !Theme.touch
-                ToolTip.delay: 400
-                ToolTip.text: "Add files to this comment"
-                onClicked: { Nav.picksFor = "reply"; Nav.sheet = "attach" }
-                Tag { name: "detail:clip" }
-            }
-            Area {
-                id: box
+            Item {
+                id: field
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(160, Math.max(Theme.tap, implicitHeight))
-                placeholderText: Nav.replyFiles.length > 0 ? "Say what to look at…" : Nav.replyTo > 0 ? "Reply…" : "Comment… type @ to mention someone"
-                text: Nav.replyText
-                onTextChanged: if (text !== Nav.replyText) Nav.replyText = text
-                Tag { name: "detail:reply" }
-                topPadding: 11
-                bottomPadding: 11
-                sends: sendButton
-                verb: Nav.replyTo > 0 ? "reply" : "comment"
-                beside: true
-                Keys.onPressed: e => {
-                    if (e.key === Qt.Key_Escape) {
-                        box.focus = false
-                        e.accepted = true
+                Layout.preferredHeight: Math.min(160, Math.max(Theme.tap, 2 + box.implicitHeight + Math.max(2, box.strip), box.hinted ? Math.max(66, 2 + box.topPadding + Math.max(clip.drawn, box.line) + 4 + box.strip) : 0))
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Theme.radiusEditor
+                    color: Theme.panel
+                    border.width: box.activeFocus ? 2 : 1
+                    border.color: box.activeFocus ? Theme.focus : Theme.edge
+                }
+                MouseArea {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: box.strip
+                    cursorShape: Qt.IBeamCursor
+                    onPressed: box.forceActiveFocus()
+                }
+                Flickable {
+                    objectName: "reply-scroll"
+                    anchors.fill: parent
+                    anchors.topMargin: 2
+                    anchors.bottomMargin: Math.max(2, box.strip)
+                    flickDeceleration: Theme.flickDeceleration
+                    maximumFlickVelocity: Theme.flickVelocity
+                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: contentHeight > height
+                    clip: true
+                    TextArea.flickable: Area {
+                        id: box
+                        frame: field
+                        spare: clip.drawn + 14
+                        placeholderText: Nav.replyFiles.length > 0 ? "Say what to look at…" : Nav.replyTo > 0 ? "Reply…" : "Comment… type @ to mention someone"
+                        text: Nav.replyText
+                        onTextChanged: if (text !== Nav.replyText) Nav.replyText = text
+                        Tag { name: "detail:reply" }
+                        topPadding: hinted ? 10 : 9
+                        bottomPadding: hinted ? 2 : 9
+                        verticalAlignment: TextEdit.AlignTop
+                        sends: sendButton
+                        verb: Nav.replyTo > 0 ? "reply" : "comment"
+                        Keys.onPressed: e => {
+                            if (e.key === Qt.Key_Escape) {
+                                box.focus = false
+                                e.accepted = true
+                            }
+                        }
                     }
+                }
+                Btn {
+                    id: clip
+                    readonly property int drawn: Theme.glyph(18)
+                    look: "ghost"
+                    glyph: "paperclip"
+                    text: ""
+                    face: Theme.knob + 4
+                    x: parent.width - box.padding + 2 - (drawn + width) / 2
+                    y: 2 + box.topPadding + (Math.max(drawn, box.line) - height) / 2
+                    busy: detail.card !== null && Backend.sendingFiles(detail.card.key)
+                    Accessible.name: "Add files to this comment"
+                    ToolTip.visible: hovered && !Theme.touch
+                    ToolTip.delay: 400
+                    ToolTip.text: "Add files to this comment"
+                    Keys.onReturnPressed: press()
+                    Keys.onEnterPressed: press()
+                    onClicked: { Nav.picksFor = "reply"; Nav.sheet = "attach" }
+                    Tag { name: "detail:clip" }
                 }
             }
             Btn { id: sendButton; look: "primary"; glyph: "send"; round: true; text: ""; face: Theme.controlLarge; Layout.alignment: Qt.AlignBottom; enabled: Nav.replyText.trim().length > 0; opacity: enabled ? 1 : 0.5; onClicked: detail.send(); Tag { name: "detail:send" } }

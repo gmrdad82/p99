@@ -36,7 +36,8 @@ Rectangle {
     function settlePlace() {
         if (place || !choices.length)
             return
-        const p = choices[Math.max(0, choices.findIndex(p => p.space === Backend.space && (Backend.project === "" || p.name === Backend.project)))]
+        const first = Backend.chosen[0] || null
+        const p = choices[Math.max(0, choices.findIndex(p => p.space === (first ? first.space : Backend.space) && (!first || p.name === first.name)))]
         place = { space: p.space, name: p.name }
     }
 
@@ -172,7 +173,7 @@ Rectangle {
             Row {
                 Layout.topMargin: 6
                 spacing: Theme.gap
-                Btn { look: "plain"; glyph: "clip"; text: "Attach files"; onClicked: picker.open() }
+                Btn { look: "plain"; glyph: "paperclip"; text: "Attach files"; onClicked: picker.open() }
                 Words { text: form.files.length ? form.files.length + (form.files.length === 1 ? " file" : " files") : ""; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
             }
 

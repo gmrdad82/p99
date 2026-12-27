@@ -4,10 +4,18 @@ import P99
 
 Item {
     id: sheet
-    property bool showArchived: Backend.isArchived(Backend.project)
+    property bool showArchived: false
     property bool showForgotten: false
     readonly property bool atBottom: Nav.cls === "narrow"
     visible: Nav.projectSheet || panel.opacity > 0
+
+    Connections {
+        target: Nav
+        function onProjectSheetChanged() {
+            if (Nav.projectSheet && Backend.chosen.some(p => Backend.isArchived(p.name, p.space)))
+                sheet.showArchived = true
+        }
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -26,13 +34,33 @@ Item {
         property int tint: -1
         property string count: ""
         property bool muted: false
-        readonly property bool current: !slug.length && Backend.project === name
+        readonly property bool current: name.length ? Backend.isChosen(slug.length ? slug : Backend.space, name) : !Backend.chosen.length
         readonly property bool selected: current
         x: 6
         width: list.width - 12
         height: Theme.fit(52)
         radius: Theme.radiusChip
         color: current || rowHover.hovered ? Theme.raised : "transparent"
+        Accessible.role: Accessible.Button
+        Accessible.name: row.label
+        Accessible.description: row.count.length ? row.count : row.note
+        Accessible.checkable: true
+        Accessible.checked: row.current
+        Accessible.onPressAction: row.pick()
+        activeFocusOnTab: !Theme.touch
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                e.accepted = true
+                row.pick()
+            }
+        }
+        function pick() {
+            if (name.length)
+                return Nav.toggleProject(slug.length ? slug : Backend.space, name, current)
+            Nav.showAll()
+            Nav.projectSheet = false
+        }
+        FocusRing { shown: row.activeFocus; gap: -2 }
         Row {
             x: Theme.gapLarge
             anchors.verticalCenter: parent.verticalCenter
@@ -49,17 +77,7 @@ Item {
         Words { anchors.right: parent.right; anchors.rightMargin: row.current ? Theme.gapLarge + 24 : Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: row.count.length ? row.count : row.note; tone: "faint" }
         Icon { visible: row.current; objectName: "psheet-tick"; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 16; colour: Theme.accent; bg: row.color }
         HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler {
-            onTapped: {
-                if (row.slug.length)
-                    Nav.showProjectIn(row.slug, row.name)
-                else if (!row.name.length)
-                    Nav.showAll()
-                else
-                    Nav.showProject(row.name)
-                Nav.projectSheet = false
-            }
-        }
+        TapHandler { onTapped: row.pick() }
         Tag { name: "psheet:" + (row.slug.length ? row.slug + "/" : "") + (row.name.length ? row.name : "all") }
     }
 

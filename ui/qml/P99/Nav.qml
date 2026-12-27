@@ -45,7 +45,6 @@ QtObject {
     property string ref: ""
     property string replyText: ""
     property int replyTo: 0
-    property bool replyInternal: false
     property var replyFiles: []
     property int fileSeq: 0
     property string picksFor: ""
@@ -108,7 +107,6 @@ QtObject {
         function onEmptied() {
             nav.replyText = ""
             nav.replyTo = 0
-            nav.replyInternal = false
             nav.replyFiles = []
             nav.newTitle = ""
             nav.editing = false
@@ -124,15 +122,14 @@ QtObject {
         if (ref.length) {
             sheet = ""
             picking = ""
-            const reply = replyText.length || replyTo > 0 || replyInternal || replyFiles.length > 0
-            Drafts.put("reply:" + ref, reply ? { text: replyText, to: replyTo, internal: replyInternal, files: replyFiles } : null, null)
+            const reply = replyText.length || replyTo > 0 || replyFiles.length > 0
+            Drafts.put("reply:" + ref, reply ? { text: replyText, to: replyTo, files: replyFiles } : null, null)
             Drafts.put("editing:" + ref, editing, false)
         }
         ref = next
         const was = Drafts.get("reply:" + ref, null)
         replyText = was ? was.text : ""
         replyTo = was ? was.to : 0
-        replyInternal = was ? was.internal : false
         replyFiles = was ? was.files || [] : []
         editing = Drafts.get("editing:" + ref, false)
     }
@@ -156,7 +153,7 @@ QtObject {
             const was = Drafts.get("reply:" + where, null)
             if (was && was.text.trim() === text) {
                 const left = (was.files || []).filter(f => gone.indexOf(f.id) < 0)
-                Drafts.put("reply:" + where, left.length ? { text: "", to: 0, internal: false, files: left } : null, null)
+                Drafts.put("reply:" + where, left.length ? { text: "", to: 0, files: left } : null, null)
             }
             return
         }
@@ -165,7 +162,6 @@ QtObject {
             return
         replyText = ""
         replyTo = 0
-        replyInternal = false
     }
 
     function dismiss() {
@@ -281,9 +277,10 @@ QtObject {
     }
 
     function leaveProject() {
-        if (!Backend.fromAll)
-            return showProject("")
-        Backend.setAllSpaces(true)
+        const all = Backend.fromAll
+        Backend.chooseProjects([])
+        if (all)
+            Backend.setAllSpaces(true)
         go("board")
     }
 
@@ -335,9 +332,13 @@ QtObject {
     }
 
     function showAll() {
-        if (Backend.allSpaces)
+        if (Backend.chosen.length)
+            Backend.chooseProjects([])
+        go("board")
+    }
+
+    function toggleProject(slug, name, shown) {
+        if (shown !== Backend.isChosen(slug, name) || Backend.toggleProject(slug, name))
             go("board")
-        else
-            showProject("")
     }
 }

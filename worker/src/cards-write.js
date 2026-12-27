@@ -92,7 +92,7 @@ export function commentJson(row, people = row.people ?? new Map()) {
     parent_id: row.parent_id ?? null,
     author: personOf(row.author_name, row.author_username, row.author_agent, row.author_via),
     body: row.body,
-    internal: Boolean(row.internal),
+    ...K.READ_BY_OLDER_P99,
     created_at: row.created_at,
     mentions: mentionsIn(row.body, people).map((m) => ({ username: m.username })),
   };
@@ -197,8 +197,8 @@ export async function writeNote(c, row, note, given) {
 }
 
 function commentEvent(comment) {
-  if (!comment) return { internal: false };
-  return { internal: comment.internal, comment: comment.id, parent_id: comment.parent_id, mentions: comment.mentions.map((m) => m.username) };
+  if (!comment) return {};
+  return { comment: comment.id, parent_id: comment.parent_id, mentions: comment.mentions.map((m) => m.username) };
 }
 
 export async function postCard(c) {
@@ -309,7 +309,7 @@ export async function postCardStatus(c, rawKey) {
     statements.push(placeStatement(c, lanes.board, to.id, place, row.client_uid, true));
   }
   if (note !== null) {
-    const guard = { sql: "CASE WHEN ?13 THEN changes() > 0 ELSE (SELECT label_id FROM items WHERE id = ?1) = ?12 END", binds: [to.id, plan ? 1 : 0] };
+    const guard = { sql: "CASE WHEN ?12 THEN changes() > 0 ELSE (SELECT label_id FROM items WHERE id = ?1) = ?11 END", binds: [to.id, plan ? 1 : 0] };
     statements.push(...noteStatements(c, row, body.client_uid, { body: note, guard }));
   }
   if (statements.length > 0) {

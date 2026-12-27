@@ -86,9 +86,7 @@ pub enum CardAction {
     Show(CardShowArgs),
     #[command(about = "file a card in a project, with a page and files; it starts in lane new")]
     New(CardNewArgs),
-    #[command(
-        about = "comment on a card, with files; --internal never mails the person who filed it"
-    )]
+    #[command(about = "comment on a card, with files")]
     Comment(CardCommentArgs),
     #[command(
         about = "answer the person who asked on a card: their last open question or comment (answer_to in p99 show --json), as a reply to it; writes nothing when nobody waits, and never opens a talk with another agent"
@@ -252,23 +250,18 @@ pub struct CardCommentArgs {
         help = "the text, or - to read it from standard input"
     )]
     pub text: String,
-    #[arg(
-        long,
-        help = "a note never mailed to the person who filed the card; Editors and Owners"
-    )]
-    pub internal: bool,
     #[arg(long, value_name = "file", help = "a file to attach; repeat it")]
     pub attach: Vec<PathBuf>,
     #[arg(
         long,
         value_name = "comment-id",
-        help = "answer this comment on the card (its id from p99 show --json); a reply to an internal comment is internal too"
+        help = "answer this comment on the card (its id from p99 show --json)"
     )]
     pub reply: Option<i64>,
     #[arg(
         long,
         value_name = "agent",
-        conflicts_with_all = ["internal", "reply"],
+        conflicts_with = "reply",
         help = "say it to another agent, such as claude or codex: no person is told, and that agent is woken with a turn once every --attach file is on the card; for an agent settling a card"
     )]
     pub to: Option<String>,
@@ -631,7 +624,6 @@ fn thread_of_copy(account: &str, key: &str, why: String) -> Result<(CardThread, 
                 via: c.author.via,
             },
             body: c.body,
-            internal: c.internal,
             created_at: c.created_at,
             mentions: c
                 .mentions
@@ -769,11 +761,10 @@ pub fn thread_lines(thread: &CardThread, now: i64) -> Vec<String> {
     for comment in thread.comments.iter().rev() {
         lines.push(String::new());
         lines.push(format!(
-            "{}{}  {}{}",
+            "{}{}  {}",
             who(&comment.author),
             detail(&comment.author),
             crate::cli::when(&comment.created_at),
-            if comment.internal { "  internal" } else { "" }
         ));
         lines.extend(
             crate::cli::to_agent(
@@ -799,11 +790,14 @@ pub fn thread_lines(thread: &CardThread, now: i64) -> Vec<String> {
         }
         lines.extend(comment.body.lines().map(|l| format!("  {l}")));
     }
-    if !thread.events.is_empty() {
+    let mut events = thread
+        .events
+        .iter()
+        .filter(|event| !p99::card::repeats_a_comment(&event.kind, &event.detail))
+        .peekable();
+    if events.peek().is_some() {
         lines.push(String::new());
-        for event in &thread.events {
-            lines.push(event_line(event));
-        }
+        lines.extend(events.map(event_line));
     }
     lines
 }
@@ -1012,7 +1006,6 @@ pub fn comment(config: &Config, global: &Global, args: &CardCommentArgs) -> Resu
     let request = NewComment {
         client_uid: uid(),
         body: text,
-        internal: args.internal,
         parent: args.reply,
         answers: None,
     };
@@ -1023,7 +1016,7 @@ pub fn comment(config: &Config, global: &Global, args: &CardCommentArgs) -> Resu
         write: Pending::Comment {
             client_uid: request.client_uid.clone(),
             body: request.body.clone(),
-            internal: request.internal,
+            internal: false,
             parent: request.parent,
         },
     });
@@ -1058,16 +1051,9 @@ pub fn comment(config: &Config, global: &Global, args: &CardCommentArgs) -> Resu
         }
         return print_json(&value);
     }
-    commented(&reply.key, reply.comment.internal);
+    out!("commented on {}", reply.key);
     offline::waiting_lines(&attached);
     Ok(())
-}
-
-fn commented(key: &str, internal: bool) {
-    out!(
-        "commented on {key}{}",
-        if internal { " (internal)" } else { "" }
-    );
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -1585,8 +1571,14 @@ mod tests {
                 "comments":1,
                 "links":[{"ref":"pci#2700","note":"Catalog export","by":{"name":"Ada Lovelace","username":"ada","agent":true,"via":"pci"},"at":"2026-10-22T08:05:00.000Z"}],
                 "body":"Every track.\nIn sync."},
-            "comments":[{"id":1,"author":{"name":"Grace Hopper","username":"grace","agent":false,"via":null},"body":"Seen it.","internal":true,"created_at":"2026-10-22T08:30:00.000Z"}],
+            "comments":[{"id":1,"author":{"name":"Grace Hopper","username":"grace","agent":false,"via":null},"body":"Seen it.","internal":true,"created_at":"2026-10-22T08:30:00.000Z"},
+                {"id":2,"parent_id":1,"author":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},"body":"Mine too.","internal":false,"created_at":"2026-10-22T08:31:00.000Z"}],
             "events":[
+                {"kind":"comment","detail":{"comment_id":1,"internal":true},"by":{"name":"Grace Hopper","username":"grace","agent":false,"via":null},"at":"2026-10-22T08:30:00.000Z"},
+                {"kind":"comment","detail":{"comment_id":2},"by":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},"at":"2026-10-22T08:31:00.000Z"},
+                {"kind":"attachment","detail":{"comment_id":2,"name":"total.png"},"by":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},"at":"2026-10-22T08:31:01.000Z"},
+                {"kind":"attachment","detail":{"comment_id":null,"name":"console.txt"},"by":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},"at":"2026-10-22T08:01:00.000Z"},
+                {"kind":"title","detail":{},"by":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},"at":"2026-10-22T08:02:00.000Z"},
                 {"kind":"project","detail":{"from":null,"to":"Catalog"},"by":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},"at":"2026-10-22T08:00:00.000Z"},
                 {"kind":"label","detail":{"from":"New","to":"Releasing"},"by":{"name":"Ada Lovelace","username":"ada","agent":true,"via":"pci"},"at":"2026-10-22T09:12:00.000Z"},
                 {"kind":"link","detail":{"ref":"pci#2700","note":null},"by":null,"at":"2026-10-22T08:05:00.000Z"}
@@ -1618,7 +1610,28 @@ mod tests {
         assert_eq!(lines[3], "changed by Ada Lovelace ✻ 13m ago");
         assert!(text.contains("\nEvery track.\nIn sync.\n"));
         assert!(text.contains("link pci#2700 (Catalog export)  Ada Lovelace ✻ via pci"));
-        assert!(text.contains("Grace Hopper  2026-10-22 08:30  internal\n  Seen it."));
+        assert!(text.contains("Grace Hopper  2026-10-22 08:30\n  Seen it."));
+        for once in ["  Seen it.", "  Mine too."] {
+            assert_eq!(
+                lines.iter().filter(|line| *line == once).count(),
+                1,
+                "{once}: {text}"
+            );
+        }
+        assert_eq!(text.matches("2026-10-22 08:31").count(), 1, "{text}");
+        assert!(
+            !text.contains("internal") && !text.contains("  comment  "),
+            "{text}"
+        );
+        assert!(text.contains("2026-10-22 08:01  attachment  Ada Lovelace\n"));
+        assert!(text.contains("2026-10-22 08:02  title  Ada Lovelace\n"));
+        assert_eq!(
+            serde_json::to_value(thread()).unwrap()["events"]
+                .as_array()
+                .unwrap()
+                .len(),
+            8
+        );
         assert!(text.contains("2026-10-22 08:00  project - -> Catalog  Ada Lovelace\n"));
         assert!(text.contains("2026-10-22 09:12  lane New -> Releasing  Ada Lovelace ✻ via pci"));
         assert!(text.ends_with("2026-10-22 08:05  linked pci#2700  P99"));

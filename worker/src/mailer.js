@@ -150,7 +150,7 @@ async function imagePage(request, env, url, reads) {
     claim === null
       ? null
       : await env.DB.prepare(
-          "SELECT item_id, internal, r2_key, type, bytes FROM attachments WHERE id = ?1 AND internal = 0 AND stored_at IS NOT NULL AND role IN ('screenshot', 'region', 'page')",
+          "SELECT item_id, r2_key, type, bytes FROM attachments WHERE id = ?1 AND stored_at IS NOT NULL AND role IN ('screenshot', 'region', 'page')",
         )
           .bind(claim.id)
           .first();

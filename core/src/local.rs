@@ -15,6 +15,7 @@ use crate::store::{Kept, Laid, Store};
 use crate::wire::{Attachment, Change, Download, ListQuery, MoveTo, SpaceRef, Thread, item_number};
 
 const PAGE: i64 = 100;
+const PRIVATE_NOTES_GONE: &str = "Private notes are gone. Send it as an ordinary comment.";
 const REFUSALS: [u16; 7] = [400, 403, 404, 409, 410, 413, 422];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -242,11 +243,7 @@ impl Pending {
         match self {
             Pending::Move { from, to, .. } => moving(from, to),
             Pending::Status { from, to, .. } => format!("{}, with a note", moving(from, to.word())),
-            Pending::Comment { body, internal, .. } => format!(
-                "comment{}: {}",
-                if *internal { " (internal)" } else { "" },
-                short(body)
-            ),
+            Pending::Comment { body, .. } => format!("comment: {}", short(body)),
             Pending::Edit { title, body, .. } => {
                 let what: Vec<&str> = [
                     title.as_ref().map(|_| "title"),
@@ -764,14 +761,13 @@ fn deliver_change(client: &Client, entry: &Queued) -> Result<(), String> {
         Pending::Comment {
             client_uid,
             body,
-            internal,
             parent,
+            ..
         } => {
             let request = NewComment {
                 answers: None,
                 client_uid: client_uid.clone(),
                 body: body.clone(),
-                internal: *internal,
                 parent: *parent,
             };
             client.card_comment(entry.key.trim(), &request).map(|_| ())
@@ -1021,6 +1017,17 @@ fn landed_since(thread: &Thread, kind: &str, at: &str, to: impl Fn(&str) -> bool
     })
 }
 
+fn under_a_private_note(client: &Client, uid: &str) -> bool {
+    client
+        .copies()
+        .and_then(|local| local.queue().ok())
+        .is_some_and(|queue| {
+            queue.iter().any(|held| {
+                matches!(&held.write, Pending::Comment { internal: true, client_uid, .. } if client_uid == uid)
+            })
+        })
+}
+
 fn judge(client: &Client, entry: &Queued, lanes: &[LaneInfo]) -> Verdict {
     match &entry.write {
         Pending::Move { from, to, .. }
@@ -1039,6 +1046,25 @@ fn judge(client: &Client, entry: &Queued, lanes: &[LaneInfo]) -> Verdict {
             }
         }
         Pending::Edit { .. } => return clash(client, entry),
+        Pending::Comment {
+            internal: true,
+            client_uid,
+            ..
+        } => {
+            return match card_read(client, &entry.key) {
+                Err(why) => Verdict::Stop(why),
+                Ok(Some(thread)) if thread.comments.iter().any(|c| c.client_uid == *client_uid) => {
+                    sent(None)
+                }
+                Ok(_) => Verdict::Refused(PRIVATE_NOTES_GONE.to_owned(), None),
+            };
+        }
+        Pending::Attach {
+            comment_uid: Some(uid),
+            ..
+        } if under_a_private_note(client, uid) => {
+            return Verdict::Refused(PRIVATE_NOTES_GONE.to_owned(), None);
+        }
         Pending::Mark { .. } => match card_read(client, &entry.key) {
             Err(why) => return Verdict::Stop(why),
             Ok(Some(thread))

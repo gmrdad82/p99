@@ -2,7 +2,7 @@ import look, { deepFocus, dueShown, joinNames, typing, watchFields } from "/_p99
 import { answerBody, composed, doneAt, dropdown, dropStyle, goFirst, goPicked, inTime, laneOrder, overOf, pressing, shortNum, motion, onUnit, scrolling, len, unit } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
 import { agentFor, agentOf, agentSvg } from "/_p99/agents.js?v=__P99_VERSION__";
-import { B, BASE_CSS, awaited, waitBar, waitCard, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, projectIcon, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
+import { B, BASE_CSS, awaited, waitBar, waitCard, DONE_PAGE, EASE, KINDS, KIND_HEARD, KIND_NAME, KIND_SAID, KIND_TINT, LANE_HEARD, LANE_SAID, MARKS, MARK_FILTER, MEDIUM, SHAPES_CSS, SPANS, TOOLS, WIDE, ago, awaitsMark, clock, closes, cls, coarse, dark, disc, enc, filtered, folkKey, h, icon, idOf, inSpace, live, kept, kindOf, known, laneAt, laneCards, laneIcon, laneInk, laneOfWord, lanes, markDot, markGlyph, markable, mine, mixed, narrow, norm, note, openCount, openedId, person, projectChip, projectColour, projectIcon, put, qs, real, shownKey, spaceBadge, spaceEdge, spacesNow, spark, t, waitingCards, waitsOf, who } from "/_p99/board-kit.js?v=__P99_VERSION__";
 import { FRAME_CSS, fanOf, foldRail, railFolded, inviteBadge, keysSheet, markFold, meNow, mePage, over, overlay, paintIrail, paintRail, paintTabs, picker, projects, railEdges, shutOver, startSort } from "/_p99/board-frame.js?v=__P99_VERSION__";
 
 const LIVE_QUIET = 600;
@@ -56,8 +56,8 @@ function viewParams() {
   return out;
 }
 
-export function search(project) {
-  const parts = (project ? [["project", project]] : []).concat(viewParams());
+export function search(projects) {
+  const parts = projects.map((p) => ["project", p]).concat(viewParams());
   return parts.length ? "?" + parts.map(([k, v]) => k + "=" + enc(v)).join("&") : "";
 }
 
@@ -222,11 +222,7 @@ function show() {
 
 function query() { return typeof B.ctx.query === "function" ? B.ctx.query() : ""; }
 
-function path() {
-  const p = new URLSearchParams(query());
-  p.set("done", String(B.need || DONE_PAGE));
-  return "/board?" + p;
-}
+function path() { return "/board?done=" + (B.need || DONE_PAGE); }
 
 function load() {
   const seq = ++B.seq;
@@ -243,8 +239,7 @@ function load() {
       B.data = null;
       return blank(d.down);
     }
-    const shelf = new URLSearchParams(query()).getAll("project").length === 0 && Array.isArray(d.archived) ? new Set(d.archived) : null;
-    const cards = (Array.isArray(d.cards) ? d.cards : []).filter((c) => !(shelf && c.project && shelf.has(c.project)));
+    const cards = Array.isArray(d.cards) ? d.cards.slice() : [];
     if (typeof d.today === "string") B.today = d.cold ? later(d.today, dayNow()) : d.today;
     B.cold = !!d.cold;
     marked(cards, d.mentioned, d.asks, d.waits);
@@ -364,7 +359,7 @@ function paintNow() {
   const keptIn = kept && !kept.startsWith("[data-keep") ? (had.closest(".rail") ? ".rail " : ".page ") : "";
   B.el.dataset.view = B.view;
   markFold();
-  B.el.toggleAttribute("data-single", !!(B.strip && B.strip.now));
+  B.el.toggleAttribute("data-single", !!(B.strip && B.strip.now.length === 1));
   paintRail();
   paintIrail();
   B.el.toggleAttribute("data-add", adding());
@@ -614,22 +609,29 @@ export function go(view) {
   if (view === "search") requestAnimationFrame(() => (narrow() ? B.find2 : B.find).focus({ preventScroll: true }));
 }
 
+function chosen() {
+  const s = B.strip;
+  if (!s || !s.now.length) return [];
+  const all = [...s.list, ...(s.forgotten || []), ...(s.archived || [])];
+  return s.now.map((n) => all.find((x) => x.name === n)).filter(Boolean);
+}
+
 function titleNow() {
   if (B.view === "waiting") return [t("waiting_on_you"), ""];
   if (B.view === "me") return [t("me"), ""];
   if (B.view === "search") return [t("search"), ""];
-  const s = B.strip;
   const w = spacesNow();
   const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
-  const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
-  const where = p ? (c) => kept(c) : inSpace;
-  if (awaited()) return [p ? p.label : t("all_projects"), cur ? cur.name : t("all_spaces"), ""];
+  const some = chosen();
+  const title = some.length ? some.map((p) => p.label).join(", ") : t("all_projects");
+  const where = some.length ? (c) => kept(c) : live;
+  if (awaited()) return [title, cur ? cur.name : t("all_spaces"), ""];
   const n = shortNum(openCount(where));
   const bugs = openCount((c) => where(c) && kindOf(c) === "bug");
   const b = bugs === 1 ? t("one_bug") : t("n_bugs", { n: shortNum(bugs) });
   const joined = w ? Math.max(1, w.spaces.filter((x) => x.joined).length) : 1;
   const sp = joined === 1 ? t("one_space") : t("n_spaces", { n: shortNum(joined) });
-  return [p ? p.label : t("all_projects"), cur || !w ? t("of_space", { name: cur ? cur.name : t("all_spaces"), n, b }) : t("of_spaces", { s: sp, n, b }), cur || !w ? t("of_open", { n, b }) : t("of_spaces", { s: sp, n, b })];
+  return [title, cur || !w ? t("of_space", { name: cur ? cur.name : t("all_spaces"), n, b }) : t("of_spaces", { s: sp, n, b }), cur || !w ? t("of_open", { n, b }) : t("of_spaces", { s: sp, n, b })];
 }
 
 function listed() { return cls() === "wide" && B.view === "board" && !railFolded(); }
@@ -749,9 +751,8 @@ function projectButton(title, dot) {
 }
 
 function projectDot() {
-  const s = B.strip;
-  const p = s && s.now ? [...s.list, ...(s.forgotten || []), ...(s.archived || [])].find((x) => x.name === s.now) : null;
-  return p ? projectIcon(h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }), p.tint, p.space) : null;
+  const [p, more] = chosen();
+  return p && !more ? projectIcon(h("span", { class: "pdot", style: { "--pi": projectColour(p.tint, p.space) } }), p.tint, p.space) : null;
 }
 
 function paintTop() {
@@ -760,10 +761,10 @@ function paintTop() {
   const w = spacesNow();
   const cur = w && w.pick ? w.spaces.find((x) => x.handle === w.pick) : null;
   const board = B.view === "board";
-  const within = listed() && !!(B.strip && B.strip.now);
+  const within = listed() && chosen().length > 0;
   const name = board && cls() === "medium"
     ? h("div", { class: "title", title: sub }, projectButton(title, projectDot()))
-    : h("div", { class: "title crumbs" }, w && cls() === "wide" ? [h("span", { class: "crumb el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "cut", "aria-hidden": "true", text: "/" })] : null, within ? projectDot() : null, h("span", { class: "t el", text: within ? title : board ? t("board") : title }));
+    : h("div", { class: "title crumbs" }, w && cls() === "wide" ? [h("span", { class: "crumb el", text: cur ? cur.name : t("all_spaces") }), h("span", { class: "cut", "aria-hidden": "true", text: "/" })] : null, within ? projectDot() : null, h("span", { class: "t el", title: within ? title : null, text: within ? title : board ? t("board") : title }));
   const add = adding() ? h("button", { type: "button", class: "btn primary p99-board-new", "aria-label": t("new_card"), title: cls() === "medium" ? t("new_card") : null, onclick: (e) => addCard(e.currentTarget) }, icon("plus", 18), h("span", { text: t("new_card") })) : null;
   if (cls() === "medium") put(B.top, name, B.findBox, board ? [filterChips(), filterButton()] : null, B.liveBox, add);
   else put(B.top, name, h("span", { class: "spacer" }), B.liveBox, B.findBox, add);
@@ -910,7 +911,7 @@ function doneCount(list) {
   const year = new Date(clock()).getUTCFullYear();
   const f = B.marks[(lanes().find(closes) || {}).word] || "all";
   const keeps = (m) => f === "all" || (f === "none" ? m !== "check" && m !== "cross" : m === f);
-  const counted = d.groups.filter((g) => g.year === year && keeps(g.mark)).reduce((a, g) => a + (g.n || 0), 0);
+  const counted = d.groups.filter((g) => g.year === year && keeps(g.mark) && kept(g)).reduce((a, g) => a + (g.n || 0), 0);
   const brought = (B.data.cards || []).filter((c) => closes(lanes()[laneAt(c)]) && filtered(c) && keeps(c.mark) && new Date(doneAt(c)).getUTCFullYear() === year).length;
   return Math.max(list.length, counted + list.length - brought);
 }
@@ -1312,7 +1313,7 @@ function searchPage() {
   const out = [];
   if (words.length) {
     for (const c of B.data.cards) if (inSpace(c) && kept(c) && matches(c, words)) { seen.add(idOf(c)); out.push(c); }
-    if (B.found && B.found.q === q) for (const c of B.found.cards) if (!seen.has(idOf(c)) && inSpace(c)) { seen.add(idOf(c)); out.push(c); }
+    if (B.found && B.found.q === q) for (const c of B.found.cards) if (!seen.has(idOf(c)) && inSpace(c) && kept(c)) { seen.add(idOf(c)); out.push(c); }
   }
   const more = !!words.length && (awaited() || (!B.found && !!(B.hunting || B.hunt)));
   const ghosts = more && (awaited() || B.slowHunt) ? (out.length ? 1 : 3) : 0;
@@ -2267,7 +2268,7 @@ function hotkeys(e) {
     if (B.view !== "board") return act(leaveView);
     if (B.solo) return act(() => { B.solo = ""; paint(); });
     if (B.kind || B.who || B.mark) return act(clearFilters);
-    if (B.strip && B.strip.now && B.ctx.every) return act(B.ctx.every);
+    if (B.strip && B.strip.now.length && B.ctx.every) return act(B.ctx.every);
     return;
   }
   if (e.key === "f") {

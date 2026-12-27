@@ -74,6 +74,8 @@ How it stays low:
 
 Migration 0055 fills that column once, for every card. Measured on a local D1: 66,507 rows read and 3,004 written on 3,000 cards with 12,000 events and 12,000 comments; 120,507 read and 5,004 written on 5,000 cards with 25,000 events and 20,000 comments, in about 50 ms. That is under 3% of a day's 5,000,000 reads and about 5% of its 100,000 writes.
 
+Migration 0064 turns the old private notes into ordinary comments, once. Measured on the seeded space of 3,500 cards and 15,000 comments with 118 private notes on 114 cards: 47,558 rows read and 700 written.
+
 Still costly: a cold board (every open card with its place), opening a card (its place counts the cards before it in its lane), the cold card list, and search on the board (it answers every open card too). Each of these is read once per change, then answered from the cache.
 
 ## A day

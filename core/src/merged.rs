@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::net::{Shutdown, TcpStream};
 use std::path::PathBuf;
@@ -63,7 +63,7 @@ pub struct Order {
     pub under: Option<String>,
 }
 
-type Words = (String, String, Option<i64>, bool);
+type Words = (String, String, Option<i64>);
 type Half = Arc<Mutex<HashMap<Words, String>>>;
 
 fn half(held: &Half) -> std::sync::MutexGuard<'_, HashMap<Words, String>> {
@@ -296,6 +296,36 @@ impl Retry {
             self.due = None;
         }
         ripe
+    }
+}
+
+struct Waits(Retry);
+
+impl Waits {
+    fn heard(&mut self, now: Instant) {
+        self.0.wake();
+        self.0.due = Some(now);
+    }
+
+    fn renewed(&mut self) {
+        self.0.wake();
+    }
+
+    fn again(&mut self, now: Instant) {
+        if self.0.step < self.0.gaps.len() {
+            self.0.owe(now);
+        }
+    }
+
+    fn missed(&mut self, why: &str, now: Instant, clock: i64) {
+        if crate::reach::daily_limit(why) {
+            let reset = crate::reach::next_midnight(clock) - clock;
+            let after = crate::reach::gap(self.0.gaps, usize::MAX);
+            self.0.wake();
+            self.0.due = Some(now + Duration::from_secs(reset.unsigned_abs()) + after);
+        } else if out_of_reach(why) {
+            self.again(now);
+        }
     }
 }
 
@@ -609,6 +639,7 @@ impl Merged {
                     live,
                     today_due: Cell::new(Instant::now()),
                     people_due: Cell::new(Instant::now() + TODAY_GAP),
+                    waits: RefCell::new(Waits(Retry::new(pace))),
                     working: Arc::clone(&working),
                     opener: Opener {
                         at,
@@ -925,6 +956,7 @@ struct Seat {
     live: Arc<AtomicBool>,
     today_due: Cell<Instant>,
     people_due: Cell<Instant>,
+    waits: RefCell<Waits>,
     working: Arc<AtomicUsize>,
     opener: Opener,
     stages: Arc<Vec<AtomicU8>>,
@@ -1060,15 +1092,22 @@ impl Seat {
                 waiting.push_back(Job::Sync);
                 next = Instant::now() + every;
             }
+            waiting.extend(jobs.try_iter());
             if waiting.is_empty() {
+                if self.waits.borrow_mut().0.ripe(Instant::now()) {
+                    self.waiting(client);
+                    continue;
+                }
                 if idle.today {
                     let _working = Working::on(self);
                     self.today(client);
                 }
                 let idle = Idle::at(live, next, self.today_due.get(), Instant::now());
-                let left = retry
-                    .left(Instant::now())
-                    .map_or(idle.wait, |left| left.min(idle.wait));
+                let now = Instant::now();
+                let left = [retry.left(now), self.waits.borrow().0.left(now)]
+                    .into_iter()
+                    .flatten()
+                    .fold(idle.wait, Duration::min);
                 let heard = jobs.recv_timeout(left);
                 match heard {
                     Ok(job) => waiting.push_back(job),
@@ -1270,14 +1309,22 @@ impl Seat {
     }
 
     fn waiting(&self, client: &Client) {
-        if let Ok(waiting) = client.waiting()
-            && self.local.keep_waiting(&self.slug, &waiting).is_ok()
-        {
-            self.tell(News::Waiting(self.at));
+        let asked = client.waiting();
+        let mut waits = self.waits.borrow_mut();
+        match asked {
+            Ok(waiting) => match self.local.keep_waiting(&self.slug, &waiting) {
+                Ok(()) => {
+                    waits.renewed();
+                    self.tell(News::Waiting(self.at));
+                }
+                Err(_) => waits.again(Instant::now()),
+            },
+            Err(why) => waits.missed(&why, Instant::now(), crate::client::now()),
         }
     }
 
     fn sync(&self, client: &Client, retry: &mut Retry) {
+        self.waits.borrow_mut().renewed();
         let first = self.whole.load(Ordering::SeqCst) || !self.local.has_copy(&self.slug);
         if first {
             self.tell(News::Reading(self.at, 0));
@@ -1364,6 +1411,7 @@ impl Seat {
         match copy {
             Ok(Some(copy)) => {
                 self.tell(News::Read(self.at, Box::new(copy)));
+                self.waits.borrow_mut().heard(Instant::now());
                 self.queue();
                 let unsent = self.local.waiting(&self.slug).unwrap_or(false);
                 retry.synced(unsent, Instant::now());
@@ -1427,12 +1475,7 @@ impl Seat {
                 return;
             }
         };
-        let words = (
-            key.to_owned(),
-            comment.body.clone(),
-            comment.parent,
-            comment.internal,
-        );
+        let words = (key.to_owned(), comment.body.clone(), comment.parent);
         if let Some(uid) = half(&self.half).get(&words) {
             comment.client_uid = uid.clone();
         }
@@ -1444,7 +1487,7 @@ impl Seat {
             write: Pending::Comment {
                 client_uid: comment.client_uid.clone(),
                 body: comment.body.clone(),
-                internal: comment.internal,
+                internal: false,
                 parent: comment.parent,
             },
         };
@@ -2137,7 +2180,7 @@ mod tests {
                 let said = old.unwrap_or_else(|| {
                     json!({"id": 31 + desk.comments.len(), "client_uid": sent["client_uid"],
                         "author": {"email": "ada@example.com", "name": "Ada Lovelace"},
-                        "body": sent["body"], "internal": false, "created_at": "2026-12-01T00:00:00.000Z"})
+                        "body": sent["body"], "created_at": "2026-12-01T00:00:00.000Z"})
                 });
                 if new {
                     desk.comments.push(said.clone());
@@ -2217,10 +2260,310 @@ mod tests {
         NewComment {
             client_uid: uid.into(),
             body: "Look at the total.".into(),
-            internal: false,
             parent: None,
             answers: None,
         }
+    }
+
+    static STEPS: [Duration; 3] = [Duration::from_millis(40); 3];
+
+    #[derive(Default)]
+    struct Space {
+        waits: Vec<i64>,
+        done: Vec<i64>,
+        fails: VecDeque<u16>,
+        held: bool,
+        asked: usize,
+        whole: usize,
+    }
+
+    struct Linked {
+        worker: super::stub::Stub,
+        space: Arc<Mutex<Space>>,
+        line: super::stub::Line,
+        local: Local,
+        take: Receiver<News>,
+        merged: Merged,
+    }
+
+    impl Linked {
+        fn to(name: &str, waits: &[i64]) -> Linked {
+            use super::stub::{Line, Reply, Stub};
+            use serde_json::json;
+            let space = Arc::new(Mutex::new(Space {
+                waits: waits.to_vec(),
+                ..Space::default()
+            }));
+            let line = Line::default();
+            let (shared, stream) = (Arc::clone(&space), line.clone());
+            let card = |n: i64, lane: &str| {
+                json!({"key": format!("BUG-{n}"), "kind": "bug", "status": lane, "label": lane,
+                    "title": "The total doesn't update", "order": "a0", "project": "Shop",
+                    "changed_at": "2026-12-01T00:00:00.000Z", "created_at": "2026-11-01T00:00:00.000Z"})
+            };
+            let worker = Stub::new(move |req| {
+                if req.is("GET", "/_p99/v1/stream") {
+                    return Reply::Line(stream.clone());
+                }
+                if req.under("GET", "/_p99/v1/board") {
+                    let mut space = shared.lock().unwrap();
+                    space.whole += usize::from(req.param("since").is_none());
+                    let cards: Vec<_> = space.done.iter().map(|n| card(*n, "done")).collect();
+                    return Reply::ok(json!({
+                        "board": {"lanes": [{"word": "new", "label": "New"},
+                            {"word": "done", "label": "Done", "closes": true}]},
+                        "cards": cards, "projects": [], "cursor": "2026-12-01T00:00:00.000Z|1",
+                    }));
+                }
+                if req.is("GET", "/_p99/v1/cards/waiting") {
+                    let (waits, fails) = {
+                        let mut space = shared.lock().unwrap();
+                        space.asked += 1;
+                        (space.waits.clone(), space.fails.pop_front())
+                    };
+                    let end = Instant::now() + Duration::from_secs(8);
+                    while shared.lock().unwrap().held && Instant::now() < end {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    if let Some(status) = fails {
+                        return Reply::problem(status, "not now");
+                    }
+                    let cards: Vec<_> = waits
+                        .iter()
+                        .map(|n| {
+                            let mut card = card(*n, "new");
+                            card["lane"] = json!(0);
+                            card["comments"] = json!(1);
+                            card["reporter"] = json!({"name": null, "username": null});
+                            card
+                        })
+                        .collect();
+                    return Reply::ok(json!({"count": cards.len(), "cards": cards}));
+                }
+                Reply::problem(404, "no such route")
+            });
+            let (config, local) = space_at(worker.worker(), name);
+            let (send, take) = channel();
+            let send = Mutex::new(send);
+            let pace = Pace {
+                gaps: &STEPS,
+                ..pace(true)
+            };
+            let merged = Merged::start(config, local.clone(), pace, move |news| {
+                let _ = send.lock().unwrap().send(news);
+            })
+            .unwrap();
+            let linked = Linked {
+                worker,
+                space,
+                line,
+                local,
+                take,
+                merged,
+            };
+            wait(&linked.take, |news| {
+                matches!(news, News::Link(_, Link::Live)).then_some(())
+            });
+            linked.until("the first list", |linked| linked.shown() == waits);
+            linked.quiet();
+            linked.space.lock().unwrap().asked = 0;
+            linked
+        }
+
+        fn set(&self, change: impl FnOnce(&mut Space)) {
+            change(&mut self.space.lock().unwrap());
+        }
+
+        fn say(&self, n: i64) {
+            let event =
+                serde_json::json!({"type": "comment", "key": format!("BUG-{n}"), "space": "acme"});
+            self.line.say(&event.to_string());
+        }
+
+        fn shown(&self) -> Vec<i64> {
+            let kept = self.local.kept_waiting("acme").unwrap_or_default();
+            kept.cards
+                .iter()
+                .filter_map(|card| item_number(&card.key))
+                .collect()
+        }
+
+        fn asked(&self) -> usize {
+            self.space.lock().unwrap().asked
+        }
+
+        fn boards(&self) -> usize {
+            self.worker.under("GET", "/_p99/v1/board").len()
+        }
+
+        fn quiet(&self) {
+            while self.take.recv_timeout(Duration::from_millis(500)).is_ok() {}
+        }
+
+        fn until(&self, what: &str, check: impl Fn(&Linked) -> bool) {
+            let end = Instant::now() + Duration::from_secs(8);
+            while !check(self) {
+                assert!(Instant::now() < end, "waited 8 s for {what}");
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_heard_live_brings_a_new_wait_after_the_cards() {
+        let linked = Linked::to("waits-new", &[12]);
+        linked.set(|space| space.waits = vec![12, 14]);
+        linked.say(14);
+        let mut read = false;
+        wait(&linked.take, |news| match news {
+            News::Read(..) => {
+                read = true;
+                None
+            }
+            News::Waiting(0) => Some(()),
+            _ => None,
+        });
+        assert!(read, "the cards come before the list");
+        assert_eq!(linked.shown(), [12, 14]);
+        linked.quiet();
+        assert_eq!(linked.asked(), 1);
+    }
+
+    #[test]
+    fn an_answer_heard_live_takes_its_card_off_waiting() {
+        let linked = Linked::to("waits-answered", &[12, 14]);
+        linked.set(|space| space.waits = vec![14]);
+        linked.say(12);
+        linked.until("the answered card to leave", |linked| {
+            linked.shown() == [14]
+        });
+    }
+
+    #[test]
+    fn a_card_done_elsewhere_leaves_waiting_live() {
+        let linked = Linked::to("waits-done", &[12]);
+        linked.set(|space| {
+            space.done = vec![12];
+            space.waits.clear();
+        });
+        linked.say(12);
+        wait(&linked.take, |news| match news {
+            News::Read(_, copy) => (copy.board["cards"][0]["status"] == "done").then_some(()),
+            _ => None,
+        });
+        linked.until("the done card to leave", |linked| linked.shown().is_empty());
+    }
+
+    #[test]
+    fn a_burst_of_changes_asks_for_what_waits_a_few_times_and_ends_on_the_last_answer() {
+        let linked = Linked::to("waits-burst", &[12]);
+        linked.set(|space| space.held = true);
+        linked.say(12);
+        linked.until("the first request", |linked| linked.asked() == 1);
+        let boards = linked.boards();
+        for n in 20..60 {
+            linked.set(|space| space.waits = vec![n]);
+            linked.say(n);
+        }
+        linked.until("the burst to be read", |linked| linked.boards() > boards);
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(linked.asked(), 1, "one request at a time");
+        linked.set(|space| space.held = false);
+        linked.until("the last list", |linked| linked.shown() == [59]);
+        linked.quiet();
+        assert!(linked.asked() <= 4, "{} requests", linked.asked());
+        assert_eq!(linked.shown(), [59]);
+    }
+
+    #[test]
+    fn a_change_during_a_request_brings_one_more_and_the_late_answer_never_wins() {
+        let linked = Linked::to("waits-during", &[12]);
+        linked.set(|space| {
+            space.held = true;
+            space.waits = vec![14];
+        });
+        linked.say(14);
+        linked.until("the first request", |linked| linked.asked() == 1);
+        let boards = linked.boards();
+        linked.set(|space| space.waits = vec![15]);
+        linked.say(15);
+        linked.until("the second change", |linked| linked.boards() > boards);
+        thread::sleep(Duration::from_millis(300));
+        linked.set(|space| space.held = false);
+        linked.until("the newer list", |linked| linked.shown() == [15]);
+        linked.quiet();
+        assert_eq!((linked.asked(), linked.shown()), (2, vec![15]));
+    }
+
+    #[test]
+    fn a_failed_request_for_what_waits_recovers_with_no_further_change() {
+        let linked = Linked::to("waits-recovers", &[12]);
+        linked.set(|space| {
+            space.fails = [503, 429].into();
+            space.waits = vec![14];
+        });
+        linked.say(14);
+        linked.until("the list after two failures", |linked| {
+            linked.shown() == [14]
+        });
+        linked.quiet();
+        assert_eq!(linked.asked(), 3);
+    }
+
+    #[test]
+    fn a_request_that_keeps_failing_keeps_the_last_list_and_stops_after_the_gaps() {
+        let linked = Linked::to("waits-bounded", &[12]);
+        linked.set(|space| {
+            space.fails = [503; 20].into();
+            space.waits = vec![14];
+        });
+        linked.say(14);
+        linked.until("every try", |linked| linked.asked() == 1 + STEPS.len());
+        linked.quiet();
+        assert_eq!((linked.asked(), linked.shown()), (4, vec![12]));
+        linked.set(|space| space.fails.clear());
+        linked.say(14);
+        linked.until("the next change", |linked| linked.shown() == [14]);
+    }
+
+    #[test]
+    fn a_refused_request_for_what_waits_is_not_asked_again_until_the_next_change() {
+        let linked = Linked::to("waits-refused", &[12]);
+        linked.set(|space| {
+            space.fails = [403].into();
+            space.waits = vec![14];
+        });
+        linked.say(14);
+        linked.until("the refused request", |linked| linked.asked() == 1);
+        linked.quiet();
+        assert_eq!((linked.asked(), linked.shown()), (1, vec![12]));
+        linked.say(14);
+        linked.until("the next change", |linked| linked.shown() == [14]);
+    }
+
+    #[test]
+    fn a_change_with_no_kept_copy_reads_the_space_and_asks_for_what_waits_once() {
+        let linked = Linked::to("waits-no-copy", &[12]);
+        linked.local.keep_only(&[]).unwrap();
+        let whole = linked.space.lock().unwrap().whole;
+        linked.set(|space| space.waits = vec![14]);
+        assert!(linked.merged.give(0, Job::Local));
+        linked.until("the list", |linked| linked.shown() == [14]);
+        linked.quiet();
+        assert_eq!(linked.asked(), 1);
+        assert_eq!(linked.space.lock().unwrap().whole, whole + 1);
+    }
+
+    #[test]
+    fn the_daily_limit_puts_the_next_request_after_the_reset() {
+        let now = Instant::now();
+        let mut waits = Waits(Retry::new(Pace::default()));
+        let limit = format!("{} (503)", crate::reach::PAUSE);
+        waits.missed(&limit, now, crate::reach::DAY - 100);
+        assert_eq!(waits.0.left(now), Some(Duration::from_secs(1000)));
+        waits.heard(now);
+        assert!(waits.0.ripe(now), "a change heard is asked for at once");
+        assert_eq!(waits.0.left(now), None);
     }
 
     #[test]
@@ -2261,6 +2604,61 @@ mod tests {
             "{:?}",
             desk.files
         );
+    }
+
+    #[test]
+    fn a_private_note_left_in_an_older_outbox_keeps_its_text_and_is_never_sent() {
+        use crate::local::{Draft, Queued, Under};
+        let (worker, desk, merged, _take) = desk("private-left");
+        desk.lock().unwrap().away = true;
+        let write = |internal| Pending::Comment {
+            client_uid: "uid-old".into(),
+            body: "Look at the total.".into(),
+            internal,
+            parent: None,
+        };
+        let kept = serde_json::to_value(write(false)).unwrap().to_string();
+        assert!(kept.contains("\"internal\":false"), "an older p99 reads it");
+        let (config, _) = space_at(worker.worker(), "private-left-client");
+        let local = Local::at(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tmp")
+                .join("merged-tests")
+                .join(format!("private-left-{}", std::process::id())),
+        );
+        let client = Client::for_account(&config, "acme", &None).unwrap();
+        let old = Draft {
+            space: "acme".into(),
+            key: "BUG-12".into(),
+            write: write(true),
+        };
+        local.push(&client, old).unwrap();
+        let files = crate::wire::read_files(&two_files("private-left")).unwrap();
+        local
+            .attach(&client, "acme", "BUG-12", &files, Under::Waiting("uid-old"))
+            .unwrap();
+        desk.lock().unwrap().away = false;
+        merged.sync();
+        let end = Instant::now() + Duration::from_secs(10);
+        let left: Vec<Queued> = loop {
+            let queue = local.queue().unwrap();
+            if queue.len() == 3 && queue.iter().all(|one| one.refused.is_some()) {
+                break queue;
+            }
+            assert!(Instant::now() < end, "{queue:?}");
+            thread::sleep(Duration::from_millis(10));
+        };
+        for one in &left {
+            assert_eq!(
+                one.refused.as_deref(),
+                Some("Private notes are gone. Send it as an ordinary comment.")
+            );
+        }
+        assert!(
+            matches!(&left[0].write, Pending::Comment { body, .. } if body == "Look at the total.")
+        );
+        let desk = desk.lock().unwrap();
+        assert!(desk.comments.is_empty() && desk.files.is_empty());
     }
 
     #[test]

@@ -26,6 +26,8 @@ const PREFIX_KINDS = { ...Object.fromEntries(KINDS.map((kind) => [KIND_PREFIXES[
 export const KIND_RULE = `kind must be ${KINDS.slice(0, -1).join(", ")} or ${KINDS.at(-1)}`;
 export const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 export const EVENT_INSERT = "INSERT INTO events (item_id, actor_email, kind, detail_json, internal, at, actor_agent, actor_via)";
+export const PRIVATE_NOTES_GONE = "Private notes are gone. Send it as an ordinary comment.";
+export const READ_BY_OLDER_P99 = Object.freeze({ internal: false });
 export const OWNER_ONLY = "only an Owner may do this";
 export const VIEWER_REFUSED = "a Viewer sees cards and comments on them; only an Editor or an Owner changes a card";
 const HUB_NAME = "hub";

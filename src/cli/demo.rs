@@ -242,7 +242,6 @@ impl Demo {
                     client_uid: format!("sample-{}", c.id),
                     author: author(&c.who, c.agent),
                     body: c.body.clone(),
-                    internal: c.internal,
                     created_at: c.at.clone(),
                     attachments: c.files.clone(),
                     parent_id: c.parent,
@@ -622,7 +621,6 @@ pub fn run(command: Command, global: &Global) -> Result<(), String> {
                     body: super::text_arg(&a.text)?,
                     files: a.attach.clone(),
                     parent: a.reply,
-                    internal: a.internal,
                 },
             )
             .map_err(err)?;

@@ -73,7 +73,7 @@ async function reads(grant, project) {
 
 async function hears(grant, project) {
   const { results } = await withCode(grant).DB.prepare("SELECT lower(email) AS email, grant_json, role FROM codes WHERE revoked_at IS NULL").all();
-  return mayHear(false, reachesOf(results, DIR).get(GRACE), { project_id: PROJECTS[project] }, false);
+  return mayHear(false, reachesOf(results, DIR).get(GRACE), { project_id: PROJECTS[project] });
 }
 
 async function pushed(scope, DB, project) {
@@ -129,7 +129,7 @@ test("a mail queued before a revoke isn't sent after it", async () => {
   world.raw.prepare("INSERT INTO email_on (email, at) VALUES (?, 'x')").run(GRACE);
   card(world.raw, 12, GRACE);
   const at = Date.parse("2026-11-27T09:00:00Z");
-  await queueDigest(env, DIR, [{ item_id: 12, project: 1, internal: false, detail: { what: "comment", body: "Figures.", actor: { name: "Ada", agent: false } } }], "ada@example.com", at);
+  await queueDigest(env, DIR, [{ item_id: 12, project: 1, detail: { what: "comment", body: "Figures.", actor: { name: "Ada", agent: false } } }], "ada@example.com", at);
   assert.equal(world.raw.prepare("SELECT count(*) AS n FROM digest_events").get().n, 1);
   world.raw.exec("UPDATE codes SET revoked_at = 'x'");
   const real = globalThis.fetch;

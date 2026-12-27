@@ -252,7 +252,7 @@ fn comment(item: &str, uid: &str, body: &str) -> Value {
 fn receipt(uid: &str) -> Value {
     json!({
         "type": "attachment", "item": "BUG-7", "uid": uid, "comment": "c-41", "role": "file", "mark": null,
-        "name": null, "content_type": "image/png", "file": "files/receipt.png", "internal": false,
+        "name": null, "content_type": "image/png", "file": "files/receipt.png",
         "created_at": "2025-03-02T09:00:00Z",
     })
 }
@@ -288,7 +288,7 @@ fn full(h: &Home) -> Vec<Value> {
         receipt("f-12"),
         json!({
             "type": "attachment", "item": "BUG-7", "uid": "f-13", "role": "region", "mark": 0, "name": "zone.png",
-            "content_type": "image/png", "file": "./files/zone.png", "internal": true,
+            "content_type": "image/png", "file": "./files/zone.png",
         }),
         json!({
             "type": "event", "item": "BUG-7", "actor": {"email": "grace@example.com", "agent": true, "via": "pci"},
@@ -376,7 +376,7 @@ fn an_import_sends_each_type_in_order_keeps_keys_and_text_and_uploads_every_file
     assert_eq!(file.param("comment"), Some("c-41"));
     assert_eq!(file.param("role"), Some("file"));
     assert_eq!(file.param("name"), Some("receipt.png"));
-    assert_eq!(file.param("internal"), Some("0"));
+    assert_eq!(file.param("internal"), None);
     assert_eq!(file.param("created_at"), Some("2025-03-02T09:00:00Z"));
     assert_eq!(file.param("mark"), None);
     let zone = &puts[1];
@@ -386,7 +386,6 @@ fn an_import_sends_each_type_in_order_keeps_keys_and_text_and_uploads_every_file
     assert_eq!(zone.param("mark"), Some("0"));
     assert_eq!(posts[0].json()[0]["marks"], json!([price_mark()]));
     assert_eq!(zone.param("name"), Some("zone.png"));
-    assert_eq!(zone.param("internal"), Some("1"));
     assert_eq!(zone.param("comment"), None);
     assert_eq!(zone.param("created_at"), None);
 

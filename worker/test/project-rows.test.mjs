@@ -18,7 +18,7 @@ const until = (page, at) => page.waitForFunction((at) => decodeURIComponent(loca
 const row = (page, id) => page.locator(`p99-root.app-board :is(.rrow,.spot)[data-project="${id}"]:visible`);
 
 for (const [name, width] of [["wide", 1440], ["narrow", 1100]]) {
-  test(`${name}: a click on each project in the left column shows that project's cards, and All projects shows every card`, async () => {
+  test(`${name}: a click on each project in the left column shows that project's cards, a second click takes it off, and All projects shows every card`, async () => {
     const { ctx, page, errors } = await openSpaces(browser, { width, height: 860, count: 2, boards: BOARDS });
     try {
       for (const id of ["northwind/Checkout", "northwind/Catalog", "lab/Checkout", "lab/Catalog"]) {
@@ -28,8 +28,12 @@ for (const [name, width] of [["wide", 1440], ["narrow", 1100]]) {
         const now = await shown(page);
         assert.equal(now.cards.length, 3, id + " " + JSON.stringify(now));
         assert.ok(now.cards.every((c) => c.startsWith(id.split("/")[0] + "/")), JSON.stringify(now));
-        assert.equal(await row(page, id).getAttribute("aria-current"), "true");
+        assert.equal(await row(page, id).getAttribute("aria-pressed"), "true");
+        await row(page, id).click();
+        await until(page, "/");
       }
+      await row(page, "lab/Catalog").click();
+      await until(page, "/?project=lab/Catalog");
       await row(page, "").click();
       await until(page, "/");
       await still(page);
@@ -39,13 +43,16 @@ for (const [name, width] of [["wide", 1440], ["narrow", 1100]]) {
   });
 }
 
-test("choosing All spaces after a project shows every card", async () => {
+test("choosing All spaces keeps the chosen project, and All projects then shows every card", async () => {
   const { ctx, page } = await openSpaces(browser, { width: 1440, height: 860, count: 2, boards: BOARDS });
   try {
     await row(page, "lab/Checkout").click();
     await until(page, "/?project=lab/Checkout");
     await page.locator("p99-root.app-board .app-space-pick:visible").click();
     await page.locator('p99-root.app-board .over:not(.out) .prow[data-value=""]').click();
+    await still(page);
+    assert.deepEqual([(await shown(page)).at, (await shown(page)).cards.length], ["/?project=lab/Checkout", 3]);
+    await row(page, "").click();
     await until(page, "/");
     await still(page);
     assert.equal((await shown(page)).cards.length, 12);

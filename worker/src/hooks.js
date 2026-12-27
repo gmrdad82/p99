@@ -312,7 +312,7 @@ export async function flushHooks(c) {
       }
       let event = null;
       if (e.type === "item") event = "new";
-      else if (e.type === "comment" && !e.internal) event = "comment";
+      else if (e.type === "comment") event = "comment";
       else if (e.type === "label" && e.done) event = "status";
       if (event && wants(e.projects, event)) add(event, K.parseKey(e.key), e);
     }

@@ -2212,15 +2212,14 @@ fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
     for comment in thread.comments.iter().rev() {
         let author = &comment.author;
         out!(
-            "\n{} {}{}",
+            "\n{} {}",
             when(&comment.created_at),
             who_via(
                 author.username.as_deref().unwrap_or_default(),
                 &author.name,
                 author.agent,
                 author.via.as_deref()
-            ),
-            if comment.internal { "  [internal]" } else { "" }
+            )
         );
         if let Some(said) = to_agent(
             comment.id,
@@ -2252,9 +2251,14 @@ fn print_thread(thread: &Thread, links: Option<&p99::card_link::Links>) {
             out!("  reactions  {}", react::counts(&comment.reactions));
         }
     }
-    if !thread.events.is_empty() {
+    let mut events = thread
+        .events
+        .iter()
+        .filter(|e| !p99::card::repeats_a_comment(&e.kind, &e.detail))
+        .peekable();
+    if events.peek().is_some() {
         println!("\nevents");
-        for e in &thread.events {
+        for e in events {
             let word = |name: &str| e.detail.get(name).and_then(Value::as_str);
             let detail = match &e.detail {
                 _ if e.kind == "answer" && word("with").is_some() => {

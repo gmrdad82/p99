@@ -266,7 +266,7 @@ test("a space with no push key plans a banner, the shared sign-in sends it with 
     },
   };
   const c = { env, actor: { email: GRACE, name: "Grace Hopper", agent: false }, now: at, browser: false, url: new URL(`https://${HOST}/_p99/cards/BUG-12/comments`) };
-  const told = await planPushes(c, [{ type: "comment", key: "BUG-12", internal: false, comment: 30, mentions: ["alan"], reply_to: null }]);
+  const told = await planPushes(c, [{ type: "comment", key: "BUG-12", comment: 30, mentions: ["alan"], reply_to: null }]);
   assert.equal(told.length, 3);
   const { answer, sent, logs } = await outside(
     () => deliver(env, told, w.at()),

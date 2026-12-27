@@ -41,7 +41,7 @@ p99 github open BUG-12
 BUG-12: opened https://github.com/acme/shop/issues/88
 ```
 
-The issue takes the card's title, and its body holds only the card's key and its link (the card's address on the board, `url` in `p99 show --json`). The e-mail of the person who filed it, the details and internal notes stay in P99. Running it again prints the same issue.
+The issue takes the card's title, and its body holds only the card's key and its link (the card's address on the board, `url` in `p99 show --json`). The e-mail of the person who filed it, the details and the comments stay in P99. Running it again prints the same issue.
 
 ## 4. Fix by pull request
 

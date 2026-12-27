@@ -53,9 +53,9 @@ fn answer(card: &Shared, req: &Req) -> Reply {
             let mut shown = thread(12, "The total doesn't update");
             shown["comments"] = json!([
                 {"id": 30, "author": {"email": "grace@example.com", "name": "Grace Hopper"}, "body": "Which tax rate?",
-                 "internal": true, "created_at": AT, "revision": 1, "to": null},
+                 "created_at": AT, "revision": 1, "to": null},
                 {"id": 31, "author": {"email": "ada@example.com", "name": "Ada Lovelace", "agent": true}, "body": "Sum once, on save.",
-                 "internal": false, "created_at": AT, "revision": 2, "to": "codex"}
+                 "created_at": AT, "revision": 2, "to": "codex"}
             ]);
             if !card.old {
                 shown["answer_to"] = card.answer_to.clone();
@@ -145,7 +145,7 @@ fn answer(card: &Shared, req: &Req) -> Reply {
         ("POST", "/_p99/v1/cards/12/comments") => Reply::json(
             201,
             json!({"key": "BUG-12", "comment": {"id": 40, "parent_id": req.json()["parent"], "author": {"name": "Ada Lovelace", "username": "ada", "agent": true, "via": null},
-                   "body": req.json()["body"], "internal": req.json()["internal"], "created_at": AT}}),
+                   "body": req.json()["body"], "created_at": AT}}),
         ),
         _ => fake::any(req),
     }
@@ -396,13 +396,7 @@ fn us_turns_005_a_comment_to_an_agent_is_a_turn_and_without_to_an_ordinary_comme
     let mixed = claude(
         &home,
         &[
-            "card",
-            "comment",
-            "BUG-12",
-            "x",
-            "--to",
-            "codex",
-            "--internal",
+            "card", "comment", "BUG-12", "x", "--to", "codex", "--reply", "30",
         ],
     );
     assert_eq!(mixed.code, Some(2), "{}", mixed.stderr);
@@ -427,8 +421,8 @@ fn us_turns_006_answer_replies_to_the_one_who_asked_and_never_opens_a_talk() {
     assert_eq!(done.json()["answered"]["author"]["username"], "grace");
     let sent = home.stub.call("POST", "/_p99/v1/cards/12/comments").json();
     assert_eq!(
-        (&sent["parent"], &sent["answers"], &sent["internal"]),
-        (&json!(30), &json!(30), &json!(true))
+        (&sent["parent"], &sent["answers"]),
+        (&json!(30), &json!(30))
     );
     claude(
         &home,
@@ -787,7 +781,7 @@ fn us_turns_023_an_agents_text_that_names_a_local_picture_is_refused_until_it_is
     let refusal = format!(
         "your text names {cart}, a file only this computer can open, so nothing was written. Run it again with --attach {cart} and say in the text what to look at. If it is on the card already, name it by file name and id from p99 show instead of the path."
     );
-    for more in [&["--to", "codex"][..], &[][..], &["--internal"][..]] {
+    for more in [&["--to", "codex"][..], &[][..]] {
         let mut say = vec!["card", "comment", "BUG-12", &text, "--agent"];
         say.extend(more);
         claude(&home, &say).refused(&refusal);

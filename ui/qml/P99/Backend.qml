@@ -27,7 +27,12 @@ QtObject {
     readonly property bool wantsPush: signedIn.length > 0 || spaces.count > 0
 
     property string space: ""
-    property string project: ""
+    property var chosen: []
+    readonly property int mostChosen: 3
+    readonly property string chosenKey: chosen.map(p => p.space + "/" + p.name).join("\n")
+    readonly property string chosenSaid: chosen.map(p => p.name).join(", ")
+    readonly property string project: chosen.length === 1 ? chosen[0].name : ""
+    signal projectsSet()
     property string kind: ""
     property string mark: ""
     property var laneMarks: ["", "", "", "", "", ""]
@@ -349,8 +354,17 @@ QtObject {
             seen[waiting.get(i).space] = true
         return Object.keys(seen).length
     }
-    readonly property string figuresLine: (allSpaces ? spaces.count + (spaces.count === 1 ? " space" : " spaces") : (spaceInfo(space) ? spaceInfo(space).name : "")) + (boardKnown ? " · " + Theme.short(figures.total - figures.done) + " open · " + Theme.short(figures.bugs) + (figures.bugs === 1 ? " bug" : " bugs") : "") + (assignee.length ? " · @" + assignee : "")
-    readonly property string figuresSaid: (allSpaces ? spaces.count + (spaces.count === 1 ? " space" : " spaces") : (spaceInfo(space) ? spaceInfo(space).name : "")) + (boardKnown ? " · " + (figures.total - figures.done) + " open · " + figures.bugs + (figures.bugs === 1 ? " bug" : " bugs") : "") + (assignee.length ? " · @" + assignee : "")
+    readonly property string figuresOf: {
+        const of = chosen.map(p => p.space).filter((slug, i, all) => all.indexOf(slug) === i)
+        if (allSpaces && of.length !== 1) {
+            const n = of.length || spaces.count
+            return n + (n === 1 ? " space" : " spaces")
+        }
+        const info = spaceInfo(allSpaces ? of[0] : space)
+        return info ? info.name : ""
+    }
+    readonly property string figuresLine: figuresOf + (boardKnown ? " · " + Theme.short(figures.total - figures.done) + " open · " + Theme.short(figures.bugs) + (figures.bugs === 1 ? " bug" : " bugs") : "") + (assignee.length ? " · @" + assignee : "")
+    readonly property string figuresSaid: figuresOf + (boardKnown ? " · " + (figures.total - figures.done) + " open · " + figures.bugs + (figures.bugs === 1 ? " bug" : " bugs") : "") + (assignee.length ? " · @" + assignee : "")
     readonly property string waitingLine: !waitingKnown ? "" : waiting.count + (waiting.count === 1 ? " card" : " cards") + " across " + waitingSpaces + (waitingSpaces === 1 ? " space" : " spaces")
     readonly property int everyOpen: {
         let n = 0
@@ -548,7 +562,7 @@ QtObject {
         openSpace = ""
         openRef = ""
         space = ""
-        project = ""
+        chosen = []
         shutBefore = [false, false, false, false, false, false]
         boardUnread = null
         boardClock.restart()
@@ -924,6 +938,10 @@ QtObject {
         for (const s of list || [])
             by[s.slug] = s.sync
         syncBySpace = by
+        if (chosen.some(p => !rows.some(s => s.slug === p.space))) {
+            chosen = chosen.filter(p => rows.some(s => s.slug === p.space))
+            Qt.callLater(loadBoard)
+        }
         if (!rows.length)
             boardUnread = []
         if (!rows.some(s => s.slug === space)) {
@@ -1007,8 +1025,8 @@ QtObject {
         fromAll = false
         assignee = ""
         picked = []
+        chosen = chosen.filter(p => p.space === slug)
         space = slug
-        project = ""
         kind = ""
         mark = ""
         laneMarks = ["", "", "", "", "", ""]
@@ -1034,7 +1052,7 @@ QtObject {
         allSpaces = on && spaces.count > 1
         fromAll = false
         applyReading()
-        project = ""
+        chosen = chosen.filter(inView)
         picked = []
         forgetBoard()
         for (const m of lanes)
@@ -1273,10 +1291,40 @@ QtObject {
     }
 
     function selectProject(name) {
-        project = name
+        chosen = name.length ? [{ space: space, name: name }] : []
         fromAll = name.length > 0 && (allSpaces || fromAll)
         allSpaces = false
+        projectsSet()
         loadBoard()
+    }
+
+    function inView(p) {
+        return allSpaces ? spaceInfo(p.space) !== null : p.space === space
+    }
+
+    function isChosen(slug, name) {
+        return chosen.some(p => p.space === slug && p.name === name)
+    }
+
+    function chooseProjects(list) {
+        chosen = list.filter(inView).slice(0, mostChosen)
+        if (!chosen.length)
+            fromAll = false
+        projectsSet()
+        loadBoard()
+    }
+
+    function toggleProject(slug, name) {
+        const on = isChosen(slug, name)
+        if (!on && chosen.length >= mostChosen) {
+            told("You can show at most " + mostChosen + " projects at the same time.")
+            return false
+        }
+        chosen = on ? chosen.filter(p => p.space !== slug || p.name !== name) : chosen.concat([{ space: slug, name: name }])
+        if (!chosen.length)
+            fromAll = false
+        loadBoard()
+        return true
     }
 
     function setKind(k) {
@@ -1343,7 +1391,7 @@ QtObject {
     }
 
     function boardAsked() {
-        return JSON.stringify([boardQuery(), donePeriod, laneMarks])
+        return JSON.stringify([boardQuery(), chosenKey, donePeriod, laneMarks])
     }
 
     function isPinned(slug, key) {
@@ -1360,10 +1408,12 @@ QtObject {
                 if (archived.get(i).name === name)
                     return archived.get(i)
         }
-        return null
+        return (projectsBySpace[want] || []).concat(archivedBySpace[want] || []).find(p => p.name === name) || null
     }
 
-    function isArchived(name) {
+    function isArchived(name, inSpace) {
+        if (inSpace && inSpace !== space)
+            return (archivedBySpace[inSpace] || []).some(p => p.name === name)
         for (let i = 0; i < archived.count; ++i)
             if (archived.get(i).name === name)
                 return true
@@ -1437,7 +1487,7 @@ QtObject {
     }
 
     function boardQuery() {
-        return { space: space, projects: project.length ? [project] : [], kinds: kind.length ? [kind] : [], marks: mark.length ? [mark] : [], assignee: assignee.length ? assignee : null, done: donePage }
+        return { space: space, projects: chosen.map(p => p.name).filter((name, i, all) => all.indexOf(name) === i), kinds: kind.length ? [kind] : [], marks: mark.length ? [mark] : [], assignee: assignee.length ? assignee : null, done: donePage }
     }
 
     function keepTotals(found) {
@@ -1451,7 +1501,7 @@ QtObject {
     signal laid()
 
     function lay(rows) {
-        const asked = JSON.stringify([allSpaces, allSpaces ? "" : space, project, kind, mark, laneMarks, assignee, donePeriod])
+        const asked = JSON.stringify([allSpaces, allSpaces ? "" : space, chosenKey, kind, mark, laneMarks, assignee, donePeriod])
         swapping = asked !== laidFor
         laidFor = asked
         for (let i = 0; i < 6; ++i)
@@ -1481,6 +1531,16 @@ QtObject {
         })
     }
 
+    function onlyChosen(found) {
+        if (chosen.length)
+            for (const lv of found)
+                if (lv) {
+                    lv.cards = lv.cards.filter(c => isChosen(c.space, c.project))
+                    lv.total = lv.cards.length
+                }
+        return found
+    }
+
     function withoutDone(b) {
         const lv = (b.lanes || []).find(l => l.lane === "done")
         if (lv) {
@@ -1503,7 +1563,7 @@ QtObject {
             if (lv && b.done.period && b.done.period.count !== undefined)
                 lv.total = b.done.period.count
         }
-        const found = sift(laneIds.map(id => (b.lanes || []).find(l => l.lane === id)))
+        const found = sift(onlyChosen(laneIds.map(id => (b.lanes || []).find(l => l.lane === id))))
         keepTotals(found)
         lay(found.map(lv => lv ? lv.cards.map(c => Object.assign(row(c), { key: c.space + "/" + c.key, space: c.space })) : []))
         boardSpaces = Math.max(spaces.count, (b.spaces || []).length)
@@ -2131,7 +2191,7 @@ QtObject {
         return {
             key: "c" + c.id, type: "comment", id: c.id, parent: c.parent === null || c.parent === undefined ? 0 : c.parent, depth: depth,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
-            at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(read.text)), internal: !!c.internal,
+            at: c.created_at || "", body: c.body || "", blocks: JSON.stringify(Md.blocks(read.text)),
             files: JSON.stringify(filesIn(c, read.ids)), reactions: JSON.stringify(c.reactions || []), said: "", to: "", talk: ""
         }
     }
@@ -2222,7 +2282,7 @@ QtObject {
         return {
             key: "e" + i + "-" + e.at, type: "event", id: 0, parent: 0, depth: 0,
             who: a.username || "", name: a.name || "", avatar: fileUrl(a.avatar), agent: !!a.agent, via: a.via || "",
-            at: e.at || "", body: "", blocks: "[]", files: "[]", internal: false, reactions: "[]", said: e.said || "", to: "", talk: ""
+            at: e.at || "", body: "", blocks: "[]", files: "[]", reactions: "[]", said: e.said || "", to: "", talk: ""
         }
     }
 
@@ -2302,9 +2362,9 @@ QtObject {
         }, err => fail(err))
     }
 
-    function comment(key, body, parent, internal, done, refused, files) {
+    function comment(key, body, parent, done, refused, files) {
         const r = ref(key)
-        const said = { body: body, parent: parent > 0 ? parent : null, internal: !!internal }
+        const said = { body: body, parent: parent > 0 ? parent : null }
         if (files && files.length)
             said.files = files
         const about = "clips " + r.space + "/" + r.key
@@ -3384,10 +3444,26 @@ QtObject {
         return out
     }
 
+    function projectsOf(link) {
+        const at = link.indexOf("?")
+        return at < 0 ? [] : link.slice(at + 1).split("#")[0].split("&").filter(part => /^project=./.test(part)).map(part => decodeURIComponent(part.slice(8).replace(/\+/g, " ")))
+    }
+
+    function projectsIn(link, slug) {
+        const out = []
+        for (const said of link.projects) {
+            const at = said.indexOf("/")
+            const p = { space: at >= 0 && spaceInfo(said.slice(0, at)) ? said.slice(0, at) : slug, name: said.slice(at + 1) }
+            if (p.name.length && !out.some(q => q.space === p.space && q.name === p.name))
+                out.push(p)
+        }
+        return out
+    }
+
     function parseLink(text) {
         const s = String(text || "").trim()
         const q = queryOf(s)
-        const out = (sp, key) => ({ space: sp || q.space || "", key: key ? key.toUpperCase() : "", project: q.project || "", lane: q.lane || "", search: q.search || q.q || "", kind: q.kind || "", mark: q.mark || "", all: q.all === "1", person: q.person || "" })
+        const out = (sp, key) => ({ space: sp || q.space || "", key: key ? key.toUpperCase() : "", project: q.project || "", projects: projectsOf(s), lane: q.lane || "", search: q.search || q.q || "", kind: q.kind || "", mark: q.mark || "", all: q.all === "1", person: q.person || "" })
         let m = /^p99:\/\/card\/([A-Za-z]{1,10}-\d{1,15})\/?(?:[?#].*)?$/.exec(s)
         if (m)
             return out("", m[1])
@@ -3435,13 +3511,17 @@ QtObject {
             openCard(sp.length ? sp : space, link.key)
             return true
         }
-        if (sp.length && sp !== space)
-            selectSpace(sp)
-        const projectName = link.project.indexOf("/") >= 0 ? link.project.split("/").slice(1).join("/") : link.project
-        if (projectName.length)
-            selectProject(projectName)
-        if (link.all && !link.key.length)
+        const wanted = projectsIn(link, sp.length ? sp : space)
+        const all = link.all && (!link.key.length || wanted.length > 0)
+        const home = !all && wanted.length ? wanted[0].space : sp
+        if (home.length && (home !== space || allSpaces && !all && wanted.length > 1))
+            selectSpace(home)
+        if (all)
             setAllSpaces(true)
+        if (!all && wanted.length === 1)
+            selectProject(wanted[0].name)
+        else if (wanted.length || all && chosen.length)
+            chooseProjects(wanted)
         if (link.person.length)
             setAssignee(link.person)
         if (link.kind.length)
@@ -3456,7 +3536,7 @@ QtObject {
     }
 
     function place() {
-        return { card: openKey.length ? openSpace + "/" + openKey : "", all: allSpaces, space: allSpaces ? "" : space, project: project, assignee: assignee, kind: kind, mark: mark }
+        return { card: openKey.length ? openSpace + "/" + openKey : "", all: allSpaces, space: allSpaces ? "" : space, project: chosenKey, chosen: chosen, assignee: assignee, kind: kind, mark: mark }
     }
 
     function restore(to) {
@@ -3464,8 +3544,8 @@ QtObject {
             setAllSpaces(true)
         else if ((allSpaces || space !== to.space) && spaceInfo(to.space))
             selectSpace(to.space)
-        if (project !== to.project)
-            selectProject(to.project)
+        if (chosenKey !== to.project)
+            chooseProjects(to.chosen)
         if (assignee !== to.assignee)
             setAssignee(to.assignee)
         if (kind !== to.kind)
@@ -3483,10 +3563,12 @@ QtObject {
         const parts = []
         if (!openKey.length)
             parts.push(allSpaces ? "all=1" : "space=" + encodeURIComponent(space))
+        else if (allSpaces && chosen.length)
+            parts.push("all=1")
         if (assignee.length)
             parts.push("person=" + encodeURIComponent(assignee))
-        if (project.length)
-            parts.push("project=" + encodeURIComponent(space + "/" + project))
+        for (const p of chosen)
+            parts.push("project=" + encodeURIComponent(p.space + "/" + p.name))
         if (kind.length)
             parts.push("kind=" + encodeURIComponent(kind))
         if (mark.length)

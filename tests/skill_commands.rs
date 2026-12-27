@@ -477,14 +477,14 @@ fn cards_route(world: &Mutex<World>, req: &Req, parts: &[&str]) -> Option<Reply>
                     let mut reply = json!({"card": card_of(item)});
                     if let Some(note) = body["note"].as_str() {
                         reply["comment"] = json!({"id": 9, "author": author, "body": note,
-                            "internal": false, "created_at": "2026-10-02T10:00:00.000Z"});
+                            "created_at": "2026-10-02T10:00:00.000Z"});
                     }
                     Reply::ok(reply)
                 }
                 ("POST", ["comments"]) => Reply::json(
                     201,
                     json!({"key": item.key(), "comment": {"id": 9, "author": author,
-                        "body": body["body"], "internal": body["internal"],
+                        "body": body["body"],
                         "created_at": "2026-10-02T10:00:00.000Z"}}),
                 ),
                 ("POST", ["dismiss"]) => {

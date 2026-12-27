@@ -133,8 +133,8 @@ Rectangle {
                     id: titleRow
                     spacing: 8
                     readonly property real side: (dot.visible ? dot.width + spacing : 0) + 18 + spacing
-                    ProjectMark { id: dot; visible: Backend.project.length > 0; project: Backend.project; size: 22; tint: Backend.projectInfo(Backend.project) ? Backend.projectInfo(Backend.project).tint : -1; anchors.verticalCenter: parent.verticalCenter }
-                    Words { id: title; text: !Backend.allSpaces && Backend.project.length ? Backend.project : "All projects"; size: Theme.title - 2; strong: true; width: Math.min(implicitWidth, said.room - titleRow.side) }
+                    ProjectMark { id: dot; visible: Backend.project.length > 0; readonly property var only: Backend.project.length ? Backend.chosen[0] : null; readonly property var info: only ? Backend.projectInfo(only.name, only.space) : null; project: Backend.project; space: only ? only.space : Backend.space; size: 22; tint: info ? info.tint : -1; anchors.verticalCenter: parent.verticalCenter }
+                    Words { id: title; text: Backend.chosen.length ? Backend.chosenSaid : "All projects"; size: Theme.title - 2; strong: true; width: Math.min(implicitWidth, said.room - titleRow.side) }
                     Icon { name: "down"; size: 18; colour: Theme.soft; bg: Theme.ground; anchors.verticalCenter: parent.verticalCenter }
                 }
                 Words { objectName: "narrow-figures"; text: bar.figures; Accessible.name: Backend.figuresSaid; size: Theme.small; width: Math.min(implicitWidth, said.room); tone: "faint" }

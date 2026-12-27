@@ -23,7 +23,7 @@ const CARD: &str = r#"{"key":"FTR-41","kind":"feature","project":"Catalog","stat
  "changed_by":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},
  "comments":1,"links":[]}"#;
 
-const COMMENT: &str = r#"{"id":9,"author":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},"body":"Seen.","internal":false,"created_at":"2026-10-22T09:12:00.000Z"}"#;
+const COMMENT: &str = r#"{"id":9,"author":{"name":"Ada Lovelace","username":"ada","agent":false,"via":null},"body":"Seen.","created_at":"2026-10-22T09:12:00.000Z"}"#;
 
 fn answer(req: &stub::Req) -> Reply {
     let card: Value = serde_json::from_str(CARD).unwrap();

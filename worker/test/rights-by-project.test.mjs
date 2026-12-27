@@ -120,7 +120,6 @@ test("someone who views the space and edits one project changes that project's c
   await refused("POST", "/move", { key: "BUG-2", from: "New", to: "Planned" });
   await refused("POST", "/merge", { into: "BUG-1", items: ["BUG-2"] });
   await refused("POST", "/merge", { into: "BUG-2", items: ["BUG-1"] });
-  await refused("POST", "/issues/2/comments", { client_uid: randomUUID(), body: "x", internal: true });
   await refused("PUT", `/issues/2/attachments/${randomUUID()}?name=a.txt&role=file`, "x");
   await refused("DELETE", "/issues/2", undefined, OWNER_ONLY);
   await refused("POST", "/projects", { name: "Mine" });
