@@ -1006,6 +1006,7 @@ Rectangle {
         visible: detail.mentioning
         z: 3
         space: detail.card ? detail.card.space : Backend.space
+        project: detail.card ? detail.card.project : ""
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: reply.top

@@ -1326,7 +1326,7 @@ Item {
             Backend.selectProject(name)
             tryVerify(() => Nav.pick("top:crumb") && Nav.pick("top:crumb").text === name, 5000)
             Backend.selectProject("")
-            tryCompare(Nav.pick("top:crumb"), "text", "Board", 5000)
+            tryVerify(() => Nav.pick("top:crumb") === null, 5000, "with no project chosen the spaces stand alone")
             Backend.setRailFolded(true)
             tryVerify(() => Nav.pick("top:pick") !== null, 5000, "with the list folded the name opens the projects")
             verify(label.size < Theme.large)

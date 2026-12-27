@@ -153,7 +153,7 @@ test("on a wide board with its projects listed the totals, the people and Filter
     });
     assert.ok(got.top.b <= got.head.y + 1 && got.head.b <= got.lanes.y + 1, JSON.stringify(got));
     assert.ok(got.live.r <= got.find.x && got.find.r <= got.add.x && got.add.r <= got.top.r);
-    assert.equal(got.crumbs, "All spaces/Board");
+    assert.match(got.crumbs, /^NO?Northwind$/, "one space is its logo and its name");
     assert.equal(got.name, "1 space · 30 open · 10 bugs");
     assert.equal(got.picks, 0, "no second list of projects beside the one on the left");
     assert.deepEqual(got.faces, [["ada.lovelace", "@ada.lovelace · 10 open"], ["grace.hopper", "@grace.hopper · 10 open"]]);

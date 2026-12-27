@@ -5,8 +5,9 @@ Rectangle {
     id: picker
     property string query: ""
     property string space: Backend.space
+    property string project: ""
     property string title: "People matching “" + query + "”"
-    readonly property var matches: Backend.peopleMatching(query, space)
+    readonly property var matches: Backend.peopleMatching(query, space, project)
     signal picked(string username)
 
     function marked(text) {

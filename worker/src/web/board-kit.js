@@ -266,6 +266,7 @@ export const WORDS = {
   assigned_to: "Assigned to",
   open_of: "@{who} · {n} open",
   everyone_n: "{n} more people",
+  spaces_more: "{n} more spaces",
   comments_n: "{n} comments",
   comments_one: "1 comment",
   yesterday: "yesterday",
