@@ -303,6 +303,7 @@ QtObject {
     }
 
     signal railFolding()
+    signal sayingSync()
 
     function foldRail() {
         if (cls !== "wide")

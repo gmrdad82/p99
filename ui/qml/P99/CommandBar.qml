@@ -1,17 +1,27 @@
 import QtQuick
+import QtQuick.Effects
 import P99
 
 Rectangle {
     id: bar
     property bool active: true
     property string tag: "command-bar"
+    property bool floats: false
     readonly property bool shown: active && Backend.desktop && Backend.commandOffer && Backend.updateStaged.length === 0
-    height: shown ? Theme.fit(52) : 0
-    visible: height > 0
-    clip: true
+    height: shown || floats ? Theme.fit(52) : 0
+    opacity: shown || !floats ? 1 : 0
+    enabled: shown
+    visible: height > 0 && opacity > 0
+    clip: !floats
     color: Theme.work
-    Behavior on height { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline }
+    radius: floats ? Theme.radiusMenu + 5 : 0
+    border.width: floats ? 1 : 0
+    border.color: Theme.hairline
+    Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+    Behavior on height { enabled: !bar.floats; NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+    RectangularShadow { visible: bar.floats; anchors.fill: parent; z: -1; radius: bar.radius; blur: 20; offset.y: 4; color: Theme.shadow }
+    MouseArea { anchors.fill: parent; enabled: bar.floats }
+    Rectangle { visible: !bar.floats; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.hairline }
     Tag { name: bar.tag }
 
     readonly property bool adding: Backend.commandAdd !== null

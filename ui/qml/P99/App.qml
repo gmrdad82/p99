@@ -777,14 +777,11 @@ FocusScope {
 
                 TopBar { id: topBar; visible: !root.narrow; compact: root.height < 640; width: main.width; height: root.narrow ? 0 : implicitHeight }
                 NarrowTitle { id: ntitle; visible: root.narrow; shallow: root.height < 480; width: main.width; height: root.narrow ? implicitHeight : 0 }
-                Banner { id: banner; y: root.narrow ? ntitle.height : topBar.height; width: main.width }
-                UpdateBar { id: updateBar; y: banner.y + banner.height; width: main.width }
-                CommandBar { id: commandBar; active: Nav.view !== "door"; y: updateBar.y + updateBar.height; width: main.width }
 
                 Item {
                     id: content
                     objectName: "content"
-                    y: commandBar.y + commandBar.height
+                    y: root.narrow ? ntitle.height : topBar.height
                     width: main.width
                     height: main.height - y - (root.narrow ? tabs.height : 0)
                     clip: true
@@ -796,6 +793,21 @@ FocusScope {
                     Lazy { id: newSpace; anchors.fill: parent; shown: Nav.view === "newspace" && Backend.desktop; visible: shown; sourceComponent: Component { NewSpace {} } }
                     Lazy { anchors.fill: parent; shown: Nav.view === "agents"; visible: shown; sourceComponent: Component { AgentLog {} } }
                     Lazy { anchors.fill: parent; shown: Nav.view === "licences"; visible: shown; sourceComponent: Component { Licences {} } }
+                }
+
+                Column {
+                    id: floats
+                    objectName: "floats"
+                    readonly property real gap: main.width - Theme.span(820)
+                    readonly property bool beside: !root.narrow && topBar.headed && gap >= (commandBar.visible ? Theme.span(560) : updateBar.visible ? Theme.span(400) : Theme.span(300))
+                    readonly property real room: beside ? Math.min(gap, Theme.span(480)) : Math.min(main.width - Theme.gapLarge * 2, Theme.span(480))
+                    y: beside ? topBar.slim + 10 : (root.narrow ? ntitle.height : topBar.height) + 8
+                    width: main.width
+                    spacing: 8
+                    move: Transition { NumberAnimation { property: "y"; duration: Theme.normal; easing.type: Theme.easing } }
+                    Banner { id: banner; room: floats.room }
+                    UpdateBar { id: updateBar; room: floats.room }
+                    CommandBar { id: commandBar; floats: true; active: Nav.view !== "door"; anchors.horizontalCenter: parent.horizontalCenter; width: Math.min(main.width - Theme.gapLarge * 2, Theme.span(620), floats.beside ? floats.gap : main.width) }
                 }
 
                 BottomTabs { id: tabs; visible: root.narrow; width: main.width; height: root.narrow ? Theme.fit(58) + Nav.safeBottom : 0; anchors.bottom: parent.bottom }

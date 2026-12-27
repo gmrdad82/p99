@@ -428,15 +428,63 @@ Item {
 
         function test_offline_banner() {
             const app = make([])
-            const banner = Nav.pick("banner")
-            verify(!banner || banner.height === 0)
+            compare(Nav.pick("banner"), null)
+            const content = findChild(app, "content")
+            const y = content.y, h = content.height
             Backend.impl.setOffline(true)
             tryVerify(() => Backend.offline, 5000)
             Backend.assign("BUG-31", "jun")
             tryVerify(() => Backend.queued === 1, 5000)
-            tryVerify(() => Nav.pick("banner") && Nav.pick("banner").height > 0, 5000)
+            tryVerify(() => Nav.pick("banner") !== null, 5000)
+            compare(Nav.pick("banner:words").text, "Offline · 1 change waits")
+            compare(content.y, y, "the board stays where it is")
+            compare(content.height, h)
             Backend.impl.setOffline(false)
             tryVerify(() => !Backend.offline && Backend.queued === 0, 5000)
+            tryVerify(() => Nav.pick("banner") === null, 5000)
+            compare(content.y, y)
+        }
+
+        function test_a_change_that_goes_out_at_once_is_sent_without_a_word() {
+            const app = make([])
+            const banner = findChild(app, "floats").children[0]
+            Backend.queued = 1
+            wait(400)
+            verify(!banner.visible)
+            Backend.queued = 0
+            wait(2600)
+            verify(!banner.visible)
+            Backend.queued = 2
+            tryVerify(() => banner.shown, 5000)
+            compare(banner.said, "Sending 2 changes…")
+            Backend.queued = 0
+            tryVerify(() => !banner.visible, 5000)
+        }
+
+        function test_the_pill_opens_on_a_press_and_never_moves_the_board_data() {
+            return [{ tag: "desktop", w: 1400, h: 900 }, { tag: "phone", w: 393, h: 852 }]
+        }
+
+        function test_the_pill_opens_on_a_press_and_never_moves_the_board(d) {
+            const app = make([], d.w, d.h)
+            const content = findChild(app, "content")
+            const y = content.y, h = content.height
+            Backend.impl.setOffline(true)
+            tryVerify(() => Nav.pick("banner") !== null && Nav.pick("banner").opacity === 1, 5000)
+            const pill = Nav.pick("banner")
+            compare(Nav.pick("banner:words").text, "Offline")
+            verify(pill.width <= d.w - 32)
+            wait(0)
+            mouseClick(pill)
+            tryVerify(() => Nav.pick("banner:words").text.indexOf("Offline. No network") === 0, 5000, "open " + pill.open + ", shown " + pill.shown + ", whole " + pill.saidWhole)
+            compare(content.y, y)
+            compare(content.height, h)
+            tryVerify(() => pill.height >= Nav.pick("banner:words").height + 16, 5000)
+            mouseClick(pill)
+            tryVerify(() => !pill.visible, 5000)
+            compare(content.y, y)
+            Backend.impl.setOffline(false)
+            tryVerify(() => !Backend.offline, 5000)
         }
 
         function test_coming_back_to_the_app_reads_every_space_at_once() {
@@ -475,8 +523,10 @@ Item {
         function test_a_paused_space_says_it_reached_its_cloudflare_daily_limit_and_the_reset_or_an_upgrade_brings_it_back(data) {
             make(data.argv)
             tryVerify(() => Backend.resting, 5000)
+            tryVerify(() => Nav.pick("banner") !== null, 5000)
             const words = Nav.pick("banner:words")
-            tryVerify(() => words && words.visible && Nav.pick("banner").height > 0, 5000)
+            compare(words.text, "Taking a break")
+            Nav.sayingSync()
             verify(words.text.indexOf(Backend.impl.pause) === 0, words.text)
             verify(words.text.indexOf("reached its Cloudflare daily limit") > 0, words.text)
             verify(words.text.indexOf("daily reset") > 0, words.text)
@@ -2667,7 +2717,7 @@ Item {
             Backend.heard(JSON.stringify({ event: "sync", space: slug, state: { state: "reading", read: 2516582 } }))
             tryVerify(() => words.text.indexOf("Reading " + name + "… 2.4 MB so far.") === 0, 5000, words.text)
             Backend.heard(JSON.stringify({ event: "sync", space: slug, state: "live" }))
-            tryVerify(() => Backend.reading === "" && (!Nav.pick("banner") || Nav.pick("banner").height === 0), 5000)
+            tryVerify(() => Backend.reading === "" && Nav.pick("banner") === null, 5000)
         }
 
         function touchTap(item, x, y) {
@@ -3883,12 +3933,13 @@ Item {
             const slug = Backend.space
             Backend.heard(JSON.stringify({ event: "sync", space: slug, state: { state: "connecting" } }))
             tryVerify(() => Backend.syncing, 5000)
-            compare(texts(Nav.pick("banner"), []).length, 0)
+            compare(Nav.pick("banner"), null)
             const why = "no answer from p99.example.com in 20 s; still trying; the sync process: no sync process runs"
             Backend.heard(JSON.stringify({ event: "sync", space: slug, state: { state: "offline", reason: why, back_at: null } }))
             tryVerify(() => Backend.offline && !Backend.syncing, 5000)
             compare(Backend.offlineReason, why)
-            tryVerify(() => texts(Nav.pick("banner"), []).some(t => t.indexOf("Offline. No answer from p99.example.com in 20 s. Still trying. The sync process: no sync process runs.") === 0), 5000)
+            Nav.sayingSync()
+            tryVerify(() => Nav.pick("banner") !== null && texts(Nav.pick("banner"), []).some(t => t.indexOf("Offline. No answer from p99.example.com in 20 s. Still trying. The sync process: no sync process runs.") === 0), 5000)
             Backend.heard(JSON.stringify({ event: "sync", space: slug, state: { state: "polling" } }))
             tryVerify(() => !Backend.offline && !Backend.syncing, 5000)
         }

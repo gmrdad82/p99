@@ -46,6 +46,11 @@ Item {
                 Words { text: dot.word; size: Theme.small; tone: "faint"; anchors.verticalCenter: parent.verticalCenter }
             }
             HoverHandler { id: hover }
+            Loader {
+                anchors.fill: parent
+                active: !dot.brief && (dot.link === "offline" || dot.link === "resting")
+                sourceComponent: Component { MouseArea { cursorShape: Qt.PointingHandCursor; onClicked: Nav.sayingSync() } }
+            }
             Tag { name: "sync:label" }
         }
         Btn {

@@ -6,6 +6,7 @@ singleton Carry 1.0 Carry.qml
 singleton Drafts 1.0 Drafts.qml
 DropSpot 1.0 DropSpot.qml
 singleton CardShape 1.0 CardShape.qml
+Floater 1.0 Floater.qml
 Main 1.0 Main.qml
 App 1.0 App.qml
 Area 1.0 Area.qml

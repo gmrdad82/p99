@@ -2,6 +2,24 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.50
+
+- What the app says while it sends, reads or is offline floats as a small pill at the top and nothing under it moves. A change that goes out at once is sent without a word, and the pill leaves by itself; a press opens the whole message.
+- "Restart to update" and the offer of the `p99` command float the same way, and the first can be closed for later.
+
+## macOS 1.7.50
+
+- What the app says while it sends, reads or is offline floats as a small pill at the top and nothing under it moves. A change that goes out at once is sent without a word, and the pill leaves by itself; a press opens the whole message.
+- "Restart to update" and the offer of the `p99` command float the same way, and the first can be closed for later.
+
+## Android 1.0.41
+
+- What the app says while it sends, reads or is offline floats as a small pill at the top and nothing under it moves. A change that goes out at once is sent without a word, and the pill leaves by itself; a press opens the whole message.
+
+## iOS 1.0.40
+
+- What the app says while it sends, reads or is offline floats as a small pill at the top and nothing under it moves. A change that goes out at once is sent without a word, and the pill leaves by itself; a press opens the whole message.
+
 ## Linux 1.7.49
 
 - `p99 reader tell` puts a message from Bufinda into one exact Codex or Claude Code conversation that is open on this computer and wakes it: never another one, never a new one, and never twice for the same key.
