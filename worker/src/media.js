@@ -19,6 +19,34 @@ export function playable(type) {
   return PLAYS.test(type || "");
 }
 
+export function isVideo(type) {
+  return /^video\//.test(type || "");
+}
+
+export const MAX_FRAME_BYTES = 128 * 1024;
+const MAX_FRAME_SIDE = 1024;
+
+export function frameOf(row) {
+  return { ...row, r2_key: `${row.r2_key}/frame`, bytes: row.frame, type: "image/jpeg", name: `${row.name}.jpg` };
+}
+
+export function jpegSize(bytes) {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) return null;
+  for (let at = 2; at + 9 < bytes.length; ) {
+    if (bytes[at] !== 0xff) return null;
+    const mark = bytes[at + 1];
+    if (mark >= 0xc0 && mark <= 0xc2) return { width: (bytes[at + 7] << 8) | bytes[at + 8], height: (bytes[at + 5] << 8) | bytes[at + 6] };
+    if (mark < 0xc3 || mark === 0xd9 || mark === 0xda) return null;
+    at += 2 + ((bytes[at + 2] << 8) | bytes[at + 3]);
+  }
+  return null;
+}
+
+export function isFrame(bytes) {
+  const size = jpegSize(bytes);
+  return size !== null && size.width > 0 && size.height > 0 && Math.max(size.width, size.height) <= MAX_FRAME_SIDE;
+}
+
 export function previews(type) {
   return playable(type) || viewable(type);
 }
@@ -83,6 +111,8 @@ export function expiry(now) {
 }
 
 export const MEDIA_PATH = /^\/_p99\/media\/(\d{1,12})\/(\d{1,12})\/(\d{10,12})\/([0-9a-f]{32})$/;
+
+export const FRAME_PATH = /^\/_p99\/media\/frame\/(\d{1,12})\/(\d{1,12})\/(\d{10,12})\/([0-9a-f]{32})$/;
 
 export const VIEW_PATH = /^\/_p99\/view\/(\d{1,12})\/(\d{1,12})\/(\d{10,12})\/([0-9a-f]{32})$/;
 

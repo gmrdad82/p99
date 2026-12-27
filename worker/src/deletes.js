@@ -32,7 +32,9 @@ export async function deleteIssue(c, rawKey) {
     ).bind(row.id),
     DB.prepare(
       `INSERT INTO deletions (r2_key, item_id, due_at)
-       SELECT r2_key, item_id, CASE WHEN stored_at IS NULL THEN ?2 ELSE ?3 END FROM attachments WHERE item_id = ?1
+       SELECT a.r2_key || k.tail, a.item_id, CASE WHEN a.stored_at IS NULL THEN ?2 ELSE ?3 END
+       FROM attachments a CROSS JOIN (SELECT '' AS tail UNION ALL SELECT '/frame') k
+       WHERE a.item_id = ?1 AND (k.tail = '' OR a.type LIKE 'video/%')
        ON CONFLICT (r2_key) DO NOTHING
        RETURNING r2_key`,
     ).bind(row.id, later, c.now),
@@ -62,6 +64,7 @@ export async function deleteIssue(c, rawKey) {
   if (done[done.length - 1].results.length === 0) K.fail(404, "no such card");
   const was = new Map(done[0].results.map((r) => [r.id, r.name]));
   const keys = done[1].results.map((r) => r.r2_key);
+  const files = keys.filter((k) => !(k.endsWith("/frame") && keys.includes(k.slice(0, -6)))).length;
   const unlinked = done[4].results;
   const reopened = new Set(done[2].results.map((r) => r.item_id));
   const comments = done[5 + ITEM_TABLES.indexOf("comments")].results.length;
@@ -82,12 +85,12 @@ export async function deleteIssue(c, rawKey) {
     if (!reopened.has(r.id) || !c.env.HUB) continue;
     c.pushes.push({ type: "label", key: K.keyOf(r.kind, r.id), projects: r.project_id === null || r.project_id === undefined ? [] : [r.project_id], title: r.title, from: was.get(r.id) ?? null, to: r.label, by, at: c.now });
   }
-  console.log(`deleted ${key} by ${actorWord(c)}: ${comments} comments, ${keys.length} files`);
+  console.log(`deleted ${key} by ${actorWord(c)}: ${comments} comments, ${files} files`);
   return K.json(200, {
     key,
     comments,
-    files: keys.length,
-    retrying,
+    files,
+    retrying: Math.min(files, retrying),
     unlinked: unlinked.filter((r) => reachesItem(c.reach, r)).map((r) => K.keyOf(r.kind, r.id)),
   });
 }

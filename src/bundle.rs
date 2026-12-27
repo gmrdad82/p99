@@ -136,6 +136,7 @@ pub const MODULES: &[(&str, &str, &[u8])] = &[
     worker!("web/shelf.js", TEXT),
     worker!("web/voice.js", TEXT),
     worker!("web/agents.js", TEXT),
+    worker!("web/still.js", TEXT),
     worker!("web/p99.css", TEXT),
     worker!("web/app.js", TEXT),
     worker!("web/app.css", TEXT),
@@ -230,6 +231,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("0063_asks_end.sql"),
     migration!("0064_private_notes_gone.sql"),
     migration!("0065_voice.sql"),
+    migration!("0066_video_frames.sql"),
 ];
 
 pub const GATED: &[&str] = &[
@@ -300,6 +302,7 @@ const STORE: &[&str] = &[
     "web/shelf.js",
     "web/voice.js",
     "web/agents.js",
+    "web/still.js",
     "web/p99.css",
 ];
 

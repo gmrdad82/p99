@@ -92,6 +92,9 @@ export const BOUNDS = {
   "a file for a turn goes up (CLI)": 60,
   "a voice note's sound goes up (CLI)": 60,
   "the comment of a voice note (CLI)": 160,
+  "a video's frame is stored (CLI)": 20,
+  "a video's frame is sent again (CLI)": 10,
+  "a video's frame is read (CLI)": 10,
   "an agent writes to another with a file (CLI)": 130,
   "the open turns (sync)": 20,
   "a turn is sent (sync)": 50,
@@ -421,6 +424,13 @@ export async function measure(port) {
   const check = await note("an agent's files are checked (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/turns/check`, { body: { ...turned, files }, actor: by("codex") }));
   const held = randomUUID();
   await note("a file for a turn goes up (CLI)", () => signed("PUT", `/_p99/v1/issues/${real}/attachments/${held}?name=totals.txt&role=file&for=turn`, { file: words, actor: by("codex") }));
+  const film = await signed("PUT", `/_p99/v1/issues/${real}/attachments/${randomUUID()}?name=checkout.webm&role=file`, { file: readFileSync(new URL("./fixtures/clip.webm", import.meta.url)), type: "video/webm" });
+  const still = { file: readFileSync(new URL("./fixtures/frame.jpg", import.meta.url)), type: "image/jpeg" };
+  const framed = await note("a video's frame is stored (CLI)", () => signed("PUT", `/_p99/v1/files/${film.json.id}/frame?seconds=3`, still));
+  if (framed.status !== 201 || framed.json.frame !== true) throw new Error(`the frame was not stored: ${framed.status} ${framed.text}`);
+  const kept = await note("a video's frame is sent again (CLI)", () => signed("PUT", `/_p99/v1/files/${film.json.id}/frame?seconds=9`, still));
+  if (kept.status !== 200 || kept.json.seconds !== 3) throw new Error(`the first frame did not stay: ${kept.status} ${kept.text}`);
+  await note("a video's frame is read (CLI)", () => signed("GET", `/_p99/v1/files/${film.json.id}/frame`));
   const plans = await note("an agent writes to another with a file (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/turns`, { body: { ...turned, files: [held], seen: check.json.seen }, actor: by("codex") }));
   await note("an agent accepts the plan (CLI)", () => signed("POST", `/_p99/v1/cards/${real}/agree`, { body: { comment: plans.json.comment.id, revision: 1 }, actor: by("claude") }));
   await note("read a card two agents settle (hub, issues)", () => signed("GET", `/_p99/v1/issues/${real}`));

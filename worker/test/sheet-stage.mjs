@@ -120,7 +120,8 @@ export async function stage(browser, { root = repo, width, height, dark = false,
       if (route.request().method() !== "GET") {
         posts.push([route.request().method(), path, route.request().postData()]);
         if (world.post) world.post(path, route.request().postData());
-        return route.fulfill({ status: 200, contentType: "application/json", body: path.endsWith("/stream-ticket") ? '{"ticket":"live"}' : "{}" });
+        const said = world.answer && world.answer(route.request().method(), path + url.search, route.request().postDataBuffer());
+        return route.fulfill({ status: 200, contentType: "application/json", body: path.endsWith("/stream-ticket") ? '{"ticket":"live"}' : JSON.stringify(said ?? {}) });
       }
       let data = answer(path, edit, body, talk);
       if (world.issue && path === `/_p99/api/issues/${KEY}`) data = world.issue(data);

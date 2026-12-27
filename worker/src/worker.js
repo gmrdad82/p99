@@ -63,7 +63,7 @@ import { WIRE_ROUTE } from "./connector-wire.js";
 import { authorRole, rights, roleFromBody, roleOf } from "./roles.js";
 import { writePatch } from "./patch.js";
 import { RENAME_PEOPLE_SQL } from "./took-part.js";
-import { MEDIA_PATH, VIEW_PATH, contentDisposition, downloadHeaders, expiry, fileKind, pageCounter, playable, previews, sealFor, served, viewable } from "./media.js";
+import { FRAME_PATH, MAX_FRAME_BYTES, MEDIA_PATH, VIEW_PATH, contentDisposition, downloadHeaders, expiry, fileKind, frameOf, isFrame, isVideo, pageCounter, playable, previews, sealFor, served, viewable } from "./media.js";
 import { UNKNOWN, UNKNOWN_REFUSED, knownOrUnknown, placeholder, usernameSql } from "./usernames.js";
 
 const KEY_IDS = { p99: ["KEY_P99", "KEY_P99_NEXT"], test: ["KEY_TEST"] };
@@ -532,6 +532,7 @@ function attachmentOf(row) {
     sha256: row.sha256,
     pages: row.pages ?? null,
     ...(row.voice_ms ? { voice_ms: row.voice_ms } : {}),
+    ...(isVideo(row.type) ? { frame: Boolean(row.frame), seconds: row.seconds ?? null } : {}),
     comment_id: row.comment_id,
     created_at: row.created_at,
   };
@@ -1203,9 +1204,10 @@ async function getIssue(c, rawKey) {
     const s = bearer ? `?s=${await mediaValue(c.env, c.code.id, until)}` : "";
     await Promise.all(files.map(async (f) => {
       if (playable(f.type)) f.src = at + (await mediaPath(c.env, f.id, c.code.id, until)) + s;
+      if (f.frame) f.frame_src = at + (await framePath(c.env, f.id, c.code.id, until)) + s;
       if (viewable(f.type)) f.view = at + (await viewPath(c.env, f.id, c.code.id, until));
     }));
-    if (!bearer && files.some((f) => f.src)) headers["set-cookie"] = await mediaCookie(c.env, c.code.id, until, c.now);
+    if (!bearer && files.some((f) => f.src || f.frame_src)) headers["set-cookie"] = await mediaCookie(c.env, c.code.id, until, c.now);
   }
   return json(200, {
     issue,
@@ -1760,12 +1762,72 @@ async function getFile(c, rawId) {
   return response;
 }
 
+async function getFrame(c, rawId) {
+  const row = await fileRow(c, rawId);
+  if (!row.frame) fail(404, "no such frame");
+  const frame = frameOf(row);
+  const { "x-content-sha256": _, ...headers } = downloadHeaders(frame);
+  const response = await served(c.env.BUCKET, frame, c.request, headers);
+  if (!response) fail(404, "no such frame");
+  return response;
+}
+
+async function putFrame(c, rawId) {
+  const { DB, BUCKET } = c.env;
+  const stop = async (status, message) => {
+    if (c.request.body) await c.request.body.cancel().catch(() => {});
+    fail(status, message);
+  };
+  const row = await DB.prepare(
+    `SELECT a.*, i.kind, i.title, i.project_id FROM attachments a JOIN items i ON i.id = a.item_id
+     WHERE a.id = ?1 AND (a.stored_at IS NOT NULL OR (a.stored_token IS NOT NULL AND a.actor_email = ?2))`,
+  )
+    .bind(Number(rawId), c.actor.email)
+    .first();
+  if (!row || !inScope(c, row)) await stop(404, "no such file");
+  if (row.actor_email !== c.actor.email) requireEditorOf(c, row);
+  if (!isVideo(row.type)) await stop(400, "only a video has a frame");
+  if (row.frame) {
+    if (c.request.body) await c.request.body.cancel().catch(() => {});
+    return json(200, attachmentOf(row));
+  }
+  const length = Number(c.request.headers.get("content-length") ?? NaN);
+  if (!Number.isInteger(length) || length < 1) await stop(400, "Content-Length is required");
+  if (length > MAX_FRAME_BYTES) await stop(413, "a frame may be at most 128 KB");
+  const seconds = c.url.searchParams.get("seconds");
+  if (seconds !== null && !/^[1-9]\d{0,5}$/.test(seconds)) await stop(400, "seconds must be a whole number from 1");
+  const bytes = new Uint8Array(await c.request.arrayBuffer());
+  if (c.signed && (await sha256Hex(bytes)) !== c.bodyHash) fail(401, "the body does not match X-Content-SHA256");
+  if (bytes.length !== length || !isFrame(bytes)) fail(400, "a frame must be a JPEG of at most 1024 pixels a side");
+  const frame = frameOf(row);
+  const put = await BUCKET.put(frame.r2_key, bytes, { httpMetadata: { contentType: frame.type }, onlyIf: { etagDoesNotMatch: "*" } });
+  const kept = put ?? (await BUCKET.head(frame.r2_key));
+  if (!kept) fail(409, "the frame was not stored; try again");
+  const [first, , left] = await DB.batch([
+    DB.prepare("UPDATE attachments SET frame = ?2, seconds = ?3 WHERE id = ?1 AND frame IS NULL RETURNING id").bind(row.id, kept.size, seconds === null ? null : Number(seconds)),
+    DB.prepare("UPDATE items SET updated_at = max(updated_at, ?2) WHERE id = ?1 AND changes() > 0").bind(row.item_id, c.now),
+    DB.prepare("SELECT * FROM attachments WHERE id = ?1").bind(row.id),
+  ]);
+  const now = left.results[0];
+  if (!now) {
+    await BUCKET.delete(frame.r2_key);
+    fail(404, "no such file");
+  }
+  const made = first.results.length === 1;
+  if (made && row.stored_at) push(c, "change", { ...row, id: row.item_id }, { what: ["frame"] });
+  return json(made ? 201 : 200, attachmentOf(now));
+}
+
 async function linkSig(env, kind, id, viewer, until) {
   return (await codeHash(env, `${kind}:${id}:${viewer}:${until}`)).slice(0, 32);
 }
 
 async function mediaPath(env, id, viewer, until) {
   return `/_p99/media/${id}/${viewer}/${until}/${await linkSig(env, "media", id, viewer, until)}`;
+}
+
+async function framePath(env, id, viewer, until) {
+  return `/_p99/media/frame/${id}/${viewer}/${until}/${await linkSig(env, "frame", id, viewer, until)}`;
 }
 
 async function mediaValue(env, viewer, until) {
@@ -1880,27 +1942,43 @@ const SIGNED_VIEW = {
   }),
 };
 
+function sharedWith(request, env) {
+  if (!new URL(request.url).searchParams.has("s")) return { "cross-origin-resource-policy": "same-origin" };
+  const door = doorUrl(env);
+  return { "cross-origin-resource-policy": "cross-origin", ...(door ? { "access-control-allow-origin": door, vary: "origin" } : {}) };
+}
+
 const SIGNED_MEDIA = {
   pattern: MEDIA_PATH,
   kind: "media",
   session: true,
   ok: playable,
-  headers: (row, request) => ({
+  headers: (row, request, env) => ({
     "content-type": row.type,
     "content-disposition": "inline",
     "x-content-type-options": "nosniff",
     "content-security-policy": "default-src 'none'; sandbox",
-    "cross-origin-resource-policy": new URL(request.url).searchParams.has("s") ? "cross-origin" : "same-origin",
+    ...sharedWith(request, env),
     "referrer-policy": "no-referrer",
     "cache-control": "private, no-store",
   }),
 };
 
-async function serveSigned(request, env, path, { pattern, kind, session, ok, headers }) {
+const SIGNED_FRAME = {
+  ...SIGNED_MEDIA,
+  pattern: FRAME_PATH,
+  kind: "frame",
+  ok: isVideo,
+  file: (row) => (row.frame ? frameOf(row) : fail(404, "no such frame")),
+  headers: (row, request, env) => ({ ...SIGNED_MEDIA.headers(row, request, env), "cache-control": "private, max-age=3600" }),
+};
+
+async function serveSigned(request, env, path, { pattern, kind, session, ok, file = (row) => row, headers }) {
   if (request.method !== "GET" && request.method !== "HEAD") fail(404, "no such route");
   const row = await signedFile(env, pattern, kind, path, session ? request : null);
   if (!ok(row.type)) fail(404, "no such file");
-  const response = await served(env.BUCKET, row, request, headers(row, request, env));
+  const shown = file(row);
+  const response = await served(env.BUCKET, shown, request, headers(shown, request, env));
   if (!response) fail(404, "no such file");
   return request.method === "HEAD" ? new Response(null, response) : response;
 }
@@ -2671,6 +2749,8 @@ const ITEM_ROUTES = [
   ["PUT", /^\/issues\/([^/]+)\/attachments\/([^/]+)$/, putAttachment],
   ["GET", /^\/files\/(\d{1,15})$/, getFile],
   ["GET", /^\/files\/(\d{1,15})\/view$/, getView],
+  ["GET", /^\/files\/(\d{1,15})\/frame$/, getFrame],
+  ["PUT", /^\/files\/(\d{1,15})\/frame$/, putFrame],
   ["POST", /^\/merge$/, postMerge],
 ];
 
@@ -2958,6 +3038,7 @@ async function handle(request, env, ctx) {
   if (path === "/_p99/link") return linkProof(request, env);
   if (path === WIRE_ROUTE) return connectorCall(request, env, ctx, url);
   if (path.startsWith("/_p99/v1/")) return signedRequest(request, env, ctx, url, path.slice("/_p99/v1".length));
+  if (path.startsWith("/_p99/media/frame/")) return serveSigned(request, env, path, SIGNED_FRAME);
   if (path.startsWith("/_p99/media/")) return serveSigned(request, env, path, SIGNED_MEDIA);
   if (path.startsWith("/_p99/view/")) return serveSigned(request, env, path, SIGNED_VIEW);
   if (path.startsWith("/_p99/push/")) return (await pushLinkRoute(request, env, ctx, path)) ?? fail(404, "no such route");

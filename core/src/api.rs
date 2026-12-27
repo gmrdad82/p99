@@ -293,6 +293,12 @@ pub struct AttachmentView {
     pub comment: Option<i64>,
     pub created_at: String,
     pub path: Option<PathBuf>,
+    #[serde(default)]
+    pub frame: Option<bool>,
+    #[serde(default)]
+    pub seconds: Option<u32>,
+    #[serde(default)]
+    pub frame_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -580,6 +586,10 @@ pub enum Event {
         space: String,
         id: i64,
         path: PathBuf,
+    },
+    FrameMissed {
+        space: String,
+        id: i64,
     },
     PeopleChanged {
         space: String,
@@ -1843,6 +1853,12 @@ impl Core {
                         false => path,
                     }
                 }),
+                frame_path: match a.frame {
+                    Some(true) => self.local.kept_file_path(&card.space, -a.id),
+                    _ => None,
+                },
+                frame: a.frame,
+                seconds: a.seconds,
                 id: a.id,
                 name: a.name,
                 content_type: a.content_type,
@@ -2396,6 +2412,16 @@ impl Core {
         Ok(())
     }
 
+    pub fn give_frame(&self, card: &CardRef, id: i64) -> Result<(), CoreError> {
+        if self.demo.is_some() {
+            return Ok(());
+        }
+        let found = self.located(card)?;
+        self.with_space(&card.space, |merged, at| {
+            merged.give_frame(at, &found.key, id)
+        })
+    }
+
     pub fn attach(&self, card: &CardRef, files: &[PathBuf]) -> Result<(), CoreError> {
         if let Some(demo) = &self.demo {
             return demo.attach(card, files);
@@ -2925,6 +2951,10 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
                 None => Vec::new(),
             }
         }
+        News::File(at, id, Err(_)) if id < 0 => vec![Event::FrameMissed {
+            space: slug(at),
+            id,
+        }],
         News::File(at, _, Err(why)) | News::Said(at, why) | News::Caught(at, why) => {
             vec![Event::Said {
                 space: slug(at),

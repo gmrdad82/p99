@@ -12,6 +12,7 @@ import tipSource from "./web/tip.js";
 import shelfSource from "./web/shelf.js";
 import voiceSource from "./web/voice.js";
 import agentsSource from "./web/agents.js";
+import stillSource from "./web/still.js";
 import cssSource from "./web/p99.css";
 import lookSource from "./web/look.json";
 import concreteWebp from "./web/art/concrete.webp";
@@ -52,6 +53,7 @@ export const SHARED_FILES = {
   "shelf.js": { source: shelfSource, type: JS_TYPE },
   "voice.js": { source: voiceSource, type: JS_TYPE },
   "agents.js": { source: agentsSource, type: JS_TYPE },
+  "still.js": { source: stillSource, type: JS_TYPE },
   "look.js": { source: lookModule(lookSource), type: JS_TYPE },
   "p99.css": { source: P99_CSS, type: CSS_TYPE },
   "art/concrete.webp": { bytes: concreteWebp, type: "image/webp" },

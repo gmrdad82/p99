@@ -169,6 +169,73 @@ Item {
             verify(asked.indexOf(held(402)[0].id) < 0, "a video is not fetched for its preview")
         }
 
+        function test_a_video_shows_its_stored_frame_with_a_play_sign_and_its_length_data() { return faces }
+        function test_a_video_shows_its_stored_frame_with_a_play_sign_and_its_length(face) {
+            Theme.textScale = face.scale
+            const app = make(face.args, face.w, face.h, "1,away")
+            open()
+            const film = held(402)[0]
+            compare([film.video, film.frame, film.seconds].join(), "true,true,75")
+            bring(film.name)
+            tryVerify(() => at(app, film.name).pictured, 5000)
+            const tile = at(app, film.name)
+            compare(all(tile, "file-preview-play").length, 1)
+            compare(all(tile, "file-preview-slab").length, 0)
+            const long = all(tile, "file-preview-long")[0]
+            compare(long.children[0].text, "1:15")
+            const inside = long.mapToItem(stand(tile), 0, 0)
+            verify(inside.x >= 0 && inside.x + long.width <= stand(tile).width && inside.y + long.height <= stand(tile).height)
+            verify(tile.Accessible.name.indexOf("1:15") > 0)
+            verify(Backend.impl.filesAsked.indexOf(film.id) < 0, "the video itself is not fetched")
+            compare(Backend.impl.filesAsked.filter(id => id === -film.id).length, 1)
+            compare(all(at(app, "total-1.png"), "file-preview-play").length, 0)
+        }
+
+        function test_a_video_with_no_frame_or_a_lost_one_keeps_its_play_sign() {
+            const app = make([], 1440, 900, "1,here,old")
+            open()
+            const film = held(402)[0]
+            bring(film.name)
+            wait(100)
+            compare(all(at(app, film.name), "file-preview-slab").length, 1)
+            compare(Backend.impl.filesAsked.length, 0)
+            app.destroy()
+            wait(0)
+            const next = make([], 1440, 900, "1,away")
+            Backend.impl.filesBroken = true
+            open()
+            bring(film.name)
+            tryVerify(() => !!Backend.fileFailed[-held(402)[0].id], 5000)
+            const tile = at(next, film.name)
+            verify(!tile.failed, "the video itself did not fail")
+            compare(all(tile, "file-preview-slab").length, 1)
+            compare(all(tile, "file-preview-glyph")[0].name, "play")
+        }
+
+        function test_opening_an_older_video_gives_it_a_frame_once_and_never_from_a_viewer() {
+            for (const reads of [false, true]) {
+                const app = make(reads ? ["viewer=1"] : [], 1440, 900, "1,here,bare")
+                open()
+                Nav.touring = true
+                const film = held(402)[0]
+                verify(film.bare && !film.frame)
+                bring(film.name)
+                compare(Backend.impl.framesGiven.length, 0, "showing the tile gives nothing")
+                Backend.openAttachment(film.id, [film.id])
+                if (reads) {
+                    wait(300)
+                    compare(Backend.impl.framesGiven.length, 0)
+                } else {
+                    tryVerify(() => at(app, film.name).pictured, 5000)
+                    Backend.openAttachment(film.id, [film.id])
+                    compare(Backend.impl.framesGiven.join(), String(film.id))
+                }
+                Nav.touring = false
+                app.destroy()
+                wait(0)
+            }
+        }
+
         function test_a_picture_that_did_not_load_says_its_name_and_can_be_tried_again() {
             const app = make([], 1440, 900, "3,away")
             Backend.impl.filesBroken = true

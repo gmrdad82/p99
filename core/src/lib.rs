@@ -21,6 +21,7 @@ pub mod door;
 pub mod faces;
 pub mod filelock;
 pub mod forgotten;
+pub mod frame;
 pub mod hub;
 pub mod inbox;
 pub mod keychain;

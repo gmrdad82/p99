@@ -26,7 +26,7 @@ function world(many = 2, broken = new Set()) {
         file(1, "cart-total.png", "image/png"),
         file(2, "console.txt", "text/plain"),
         ...pictures,
-        file(50, "checkout.webm", "video/webm", 2),
+        file(50, "checkout.webm", "video/webm", 2, { frame: true, seconds: 3, frame_src: src(900) }),
         file(51, "console-after-the-fix-on-the-slow-line-of-the-shop.txt", "text/plain", 2),
         file(60, "from-a-deleted-comment.png", "image/png", 999),
       ],
@@ -111,6 +111,7 @@ test("a video shows its length and plays in the viewer", async () => {
   const film = s.page.locator("[data-file='50'] .p99-tile");
   await film.scrollIntoViewIfNeeded();
   await s.page.waitForFunction(() => [...document.querySelectorAll("p99-root")].some((x) => x.shadowRoot?.querySelector(".p99-tile-long")?.textContent === "0:03"), null, { timeout: 5000 });
+  assert.equal(await film.locator("video").count(), 0);
   await film.click();
   assert.equal(await s.page.locator(".p99-lens-film").isVisible(), true);
   assert.equal(await s.page.locator(".p99-lens > img").isVisible(), false);

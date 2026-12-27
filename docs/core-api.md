@@ -73,6 +73,7 @@ impl Core {
     pub fn me(&self) -> Vec<MeEntry>;
     pub fn queued(&self) -> Result<Vec<QueuedWrite>, CoreError>;
     pub fn attachment(&self, card: &CardRef, id: i64) -> Result<Option<PathBuf>, CoreError>;
+    pub fn give_frame(&self, card: &CardRef, id: i64) -> Result<(), CoreError>;
     pub fn agent_activity(&self, since: &str) -> Result<Vec<AgentEntry>, CoreError>;
     pub fn settings(&self) -> Settings;
 }
@@ -84,7 +85,8 @@ impl Core {
 - A `CardSummary` carries `handling: Option<Handling>` when the person's reader is on the card: `Handling { state: "working" | "waiting", on: Option<String>, at: String }`, shown "working on it" (for 30 minutes from `at`, or until the reader's next comment or move) or "waiting on @<on>" (until he answers, comments or dismisses). Core drops a working state older than 30 minutes, so a `Some` is always one to show.
 - `search` matches words in titles, bodies and comments across every space, from the local copy's full-text index, newest first, at most 200.
 - `spaces` lists the spaces in the person's own order when `sort_spaces` is `manual` (`space_order`, which names each space by its handle, the one the shared sign-in lists it under, and by the space's own slug when the config holds no handle; `set_sorts` takes the config's names and writes it so, an order written under a space's own slug is still read, and `p99 profile --space-order` reads and writes the same list), else by slug. The switcher, the sidebar's groups and All spaces all list them in this order.
-- `attachment` gives the file's path in the local copy when it is there, else `None` and asks for it: `Event::AttachmentReady` follows.
+- `attachment` gives the file's path in the local copy when it is there, else `None` and asks for it: `Event::AttachmentReady` follows. A video's frame is asked for under the video's id with a minus sign (`-41`), and `AttachmentReady` answers with the same; when it can't be read `Event::FrameMissed` follows and nothing is said to the person.
+- `give_frame` is for a video with `frame: Some(false)` that the person has opened: when this device can read it, one picture of it is taken off the calling thread and stored in the space, and `Event::CardChanged` follows. Nothing follows when it can't. Call it only for someone who may write to the card. A video attached from this device has its frame taken with the upload (`p99_core::frame`).
 
 ```rust
 pub struct Space {
@@ -219,6 +221,20 @@ pub struct VoiceView {
     pub file: i64,             // the sound's attachment id
     pub ms: u64,               // its length
     pub alone: bool,           // nothing was typed with it: the body is only its label
+}
+
+pub struct AttachmentView {
+    pub id: i64,
+    pub name: String,
+    pub content_type: String,
+    pub bytes: i64,
+    pub role: String,
+    pub comment: Option<i64>,
+    pub created_at: String,
+    pub path: Option<PathBuf>,         // in the local copy, once it was opened or attached here
+    pub frame: Option<bool>,           // a video: whether the space holds a frame of it; None for any other file, and from an older Worker
+    pub seconds: Option<u32>,          // a video's length, once it has a frame
+    pub frame_path: Option<PathBuf>,   // the frame in the local copy; `attachment` with -id asks for it
 }
 
 pub struct ReactionView {
@@ -364,6 +380,7 @@ pub enum Event {
     Queue { count: usize },                      // writes waiting to be sent
     WriteFailed { space: String, key: String, reason: String },
     AttachmentReady { space: String, id: i64, path: PathBuf },
+    FrameMissed { space: String, id: i64 },      // a video's frame didn't load; id as it was asked for, with its minus sign
     PeopleChanged { space: String },
     WaitingChanged { space: String },            // read waiting() again
     SpacesChanged,                               // a space's own name or slug changed, or a join accepted a space at the shared sign-in: read spaces() and door_list() again

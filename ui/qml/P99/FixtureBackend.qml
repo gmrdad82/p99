@@ -17,6 +17,7 @@ QtObject {
     property bool busy: false
     property bool offline: false
     property var filesAsked: []
+    property var framesGiven: []
     property bool filesBroken: false
     property int synced: 0
     property bool resting: false
@@ -637,7 +638,7 @@ QtObject {
                 body: c.body, body_html: "", mark_note: c.markNote || null,
                 comments: c.comments.map(m => ({ id: m.id, parent: m.parent, author: personOf(m.who, m.agent, m.via), body: m.body, body_html: "", created_at: m.at, reactions: m.reactions, attachments: m.attachments, revision: 1, to: m.to || null, voice: m.voice || null })),
                 turns: c.turns || [], talk: c.talk || null, answer_to: c.answerTo ? { comment: c.answerTo.comment, author: personOf(c.answerTo.who, false), at: c.answerTo.at } : null,
-                attachments: c.attachments.map(x => ({ id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: x.comment, created_at: x.created_at, path: x.away ? null : Fx.file(x.file) })),
+                attachments: c.attachments.map(x => ({ id: x.id, name: x.name, content_type: x.content_type, bytes: x.bytes, role: x.role, comment: x.comment, created_at: x.created_at, path: x.away ? null : Fx.file(x.file), frame: x.frame, seconds: x.seconds || null, frame_path: x.away || !x.frame ? null : Fx.file(x.still) })),
                 events: c.events.map(e => ({ kind: e.kind, actor: personOf(e.who, e.agent, e.via), at: e.at, said: e.said, detail: {} })),
                 created_at: c.created, updated_at: stamp(), fresh: true
             }
@@ -672,13 +673,21 @@ QtObject {
             return outbox
         case "attachment": {
             const c = find(a.card)
-            const x = c.attachments.find(y => y.id === a.id)
+            const x = c.attachments.find(y => y.id === Math.abs(a.id))
             filesAsked = filesAsked.concat([a.id])
             if (offline || filesBroken)
                 fail("Offline", "This device is offline.")
             if (x)
                 x.away = false
-            return x ? Fx.file(x.file) : null
+            return x ? Fx.file(a.id < 0 ? x.still : x.file) : null
+        }
+        case "giveFrame": {
+            const c = find(a.card)
+            framesGiven = framesGiven.concat([a.id])
+            const x = c.attachments.find(y => y.id === a.id)
+            Object.assign(x, { frame: true, seconds: 42, still: "checkout-frame.jpg" })
+            emit({ event: "card-changed", space: c.space, key: c.key })
+            return null
         }
         case "newCard": {
             if (!String(a.title || "").trim().length)

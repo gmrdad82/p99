@@ -41,6 +41,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `mark` checks or crosses a card | the card's Mark, Validating and Done | `p99 mark <KEY> <MARK> --note <text>` | the card |
 | `edit` changes title, details, kind or project | the card's Edit | `p99 edit <KEY> --title <text> --text <text> --kind <KIND> --project <name>` | the card |
 | `attach` adds files to a card | the card's Attach | `p99 card attach <KEY> <FILE>` | `key` `attachments` |
+| `giveFrame` gives an older video its picture once it was opened | the card's files | window-only, see below; `p99 card attach` stores it with the video | - |
 | `dismiss` takes a card off Waiting | Waiting on you | `p99 dismiss <KEY>` | `key` `dismissed` |
 | `undismiss` puts it back | Waiting on you, Undo | `p99 dismiss <KEY> --off` | `key` `dismissed` |
 | `answerAsk` says go, to one of its agents, or no to an agreed plan or where the two don't agree | Waiting on you, the foot of the card | `p99 reader go <KEY> <note> --with <agent>`, `p99 reader no <KEY> <note>` | `key` `go` |
@@ -188,6 +189,7 @@ These can't exist in a terminal. The row names the command that reaches the same
 - `waitingUnread`: it keeps the window from saying that nothing waits before it was read; `p99 cards --waiting` answers only once it has read the list.
 - `unheardAnswers` and `answerHeard`: a window can close before its press arrives; `p99 reader go` and `p99 reader no` say at once whether it did.
 - `keepView`: a window reopens at its last screen; a terminal has no screen to reopen.
+- `giveFrame`: the window fills in the picture of an older video the person has just opened there; `p99 card attach` stores it with the video from the start.
 - `localLink`: a window follows a link to a space of its own list; a terminal names the space with `--space`.
 - `notify`: a system notification belongs to a running window; `p99 reader wait` and `p99 reader take` read the same pings.
 - `pushToken`: a phone hands its push token to the app at start; a terminal gets no push. `p99 devices` and `p99 devices remove` list and drop the devices.

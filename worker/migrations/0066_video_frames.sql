@@ -1,0 +1,2 @@
+ALTER TABLE attachments ADD COLUMN frame INTEGER;
+ALTER TABLE attachments ADD COLUMN seconds INTEGER;

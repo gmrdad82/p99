@@ -87,6 +87,10 @@ enum Job {
     MoveMany(Vec<Order>),
     Open(String),
     File(i64),
+    Frame {
+        key: String,
+        id: i64,
+    },
     New(Box<NewCard>),
     Comment {
         key: String,
@@ -725,6 +729,16 @@ impl Merged {
         self.give(space, Job::File(id))
     }
 
+    pub fn give_frame(&self, space: usize, key: &str, id: i64) -> bool {
+        self.give(
+            space,
+            Job::Frame {
+                key: key.to_owned(),
+                id,
+            },
+        )
+    }
+
     pub fn working(&self) -> bool {
         self.working.load(Ordering::SeqCst) > 0
     }
@@ -1064,6 +1078,7 @@ impl Seat {
                 Job::File(id) => {
                     self.tell(News::File(self.at, id, Err(why.to_owned())));
                 }
+                Job::Frame { .. } => {}
                 Job::New(card) => {
                     let said = Err(why.to_owned());
                     self.tell(News::Filed(self.at, card.client_uid, said));
@@ -1141,6 +1156,7 @@ impl Seat {
                 Job::MoveMany(orders) => self.send_many(client, orders, &mut retry),
                 Job::Open(key) => self.open(client.clone(), key),
                 Job::File(id) => self.fetch(client.clone(), id),
+                Job::Frame { key, id } => self.frame(client.clone(), key, id),
                 Job::Face { username, version } => self.face(client.clone(), username, version),
                 Job::New(card) => self.file(client, *card, &mut retry),
                 Job::Comment {
@@ -1281,6 +1297,15 @@ impl Seat {
             let file = client.download(id).map(Box::new);
             if alive.load(Ordering::SeqCst) {
                 tell(News::File(at, id, file));
+            }
+        });
+    }
+
+    fn frame(&self, client: Client, key: String, id: i64) {
+        let (opener, alive) = (self.opener.clone(), Arc::clone(&self.alive));
+        thread::spawn(move || {
+            if matches!(client.give_frame(id), Ok(true)) && alive.load(Ordering::SeqCst) {
+                opener.fetch(client, key);
             }
         });
     }
@@ -2736,6 +2761,79 @@ mod tests {
         );
         let desk = desk.lock().unwrap();
         assert!(desk.comments.is_empty() && desk.files.is_empty());
+    }
+
+    #[test]
+    fn an_opened_older_video_gets_its_frame_and_every_device_reads_only_that() {
+        use super::stub::{Reply, Stub, thread as card};
+        use serde_json::json;
+        const FILM: &[u8] = include_bytes!("../tests/fixtures/films/scene.mp4");
+        let kept: Arc<Mutex<Option<Vec<u8>>>> = Arc::default();
+        let shared = Arc::clone(&kept);
+        let worker = Stub::new(move |req| {
+            let mut kept = shared.lock().unwrap();
+            let film = json!({"id": 41, "name": "older.mp4", "type": "video/mp4", "role": "file",
+                "bytes": FILM.len(), "frame": kept.is_some(), "seconds": kept.as_ref().map(|_| 10)});
+            if req.under("GET", "/_p99/v1/board") {
+                return Reply::ok(json!({
+                    "board": {"lanes": [{"word": "new", "label": "New"}]},
+                    "cards": [], "projects": [], "cursor": "2026-12-01T00:00:00.000Z|1",
+                }));
+            }
+            if req.under("GET", "/_p99/v1/issues/") {
+                let mut shown = card(12, "The total doesn't update");
+                shown["attachments"] = json!([film]);
+                return Reply::ok(shown);
+            }
+            if req.is("GET", "/_p99/v1/files/41") {
+                return Reply::raw(200, "video/mp4", FILM);
+            }
+            if req.is("PUT", "/_p99/v1/files/41/frame") {
+                assert_eq!(req.param("seconds"), Some("10"));
+                *kept = Some(req.body.clone());
+                return Reply::json(201, film);
+            }
+            if req.is("GET", "/_p99/v1/files/41/frame")
+                && let Some(jpeg) = kept.as_ref()
+            {
+                return Reply::raw(200, "image/jpeg", jpeg);
+            }
+            Reply::problem(404, "no such route")
+        });
+        let start = |name: &str| {
+            let (config, local) = space_at(worker.worker(), name);
+            let (send, take) = channel();
+            let send = Mutex::new(send);
+            let merged = Merged::start(config, local, pace(true), move |news| {
+                let _ = send.lock().unwrap().send(news);
+            })
+            .unwrap();
+            wait(&take, |news| matches!(news, News::Read(..)).then_some(()));
+            (merged, take)
+        };
+        let came = |news| match news {
+            News::File(_, id, file) => Some((id, file)),
+            _ => None,
+        };
+        let (first, take) = start("frame-giver");
+        assert!(first.open_file(0, -41));
+        let (id, none) = wait(&take, came);
+        assert!(id == -41 && none.is_err(), "no frame is there yet");
+        assert!(first.give_frame(0, "BUG-12", 41));
+        let thread = wait(&take, |news| match news {
+            News::Card(_, _, Ok(thread)) => Some(thread),
+            _ => None,
+        });
+        assert_eq!(thread.attachments[0].frame, Some(true));
+        assert_eq!(thread.attachments[0].seconds, Some(10));
+        let (second, take) = start("frame-reader");
+        assert!(second.open_file(0, -41));
+        let (id, file) = wait(&take, came);
+        let file = file.unwrap();
+        assert_eq!((id, file.content_type.as_str()), (-41, "image/jpeg"));
+        assert_eq!(Some(file.bytes), kept.lock().unwrap().clone());
+        let films = worker.calls("GET", "/_p99/v1/files/41").len();
+        assert_eq!(films, 1, "only the device that opened it read the video");
     }
 
     #[test]

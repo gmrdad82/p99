@@ -566,6 +566,18 @@ pub struct Attachment {
         skip_serializing_if = "Option::is_none"
     )]
     pub voice_ms: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub frame: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub seconds: Option<u32>,
     #[serde(default, deserialize_with = "lenient")]
     pub comment_id: Option<i64>,
     #[serde(default, deserialize_with = "lenient")]
