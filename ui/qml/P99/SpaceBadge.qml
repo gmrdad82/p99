@@ -20,4 +20,13 @@ Monogram {
         corner: badge.radius
         source: badge.info && badge.info.icon ? badge.info.icon : ""
     }
+
+    Rectangle {
+        objectName: "space-outline"
+        anchors.fill: parent
+        radius: badge.radius
+        color: "transparent"
+        border.width: Math.max(1, Math.round(badge.size / 32))
+        border.color: Theme.edge
+    }
 }
