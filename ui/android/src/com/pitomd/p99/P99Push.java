@@ -27,6 +27,9 @@ import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
 import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -60,6 +63,8 @@ public final class P99Push {
     private static final String PREFS = "p99_push";
     private static final String TOKEN = "token";
     private static final String BADGE = "badge:";
+    private static final String CLAUDE = "\u273B";
+    private static final String CODEX = "\u2B21";
     private static final String FACES = "p99-faces";
     private static final int FACE_MS = 4000;
     private static final int FACE_BYTES = 512 * 1024;
@@ -175,7 +180,7 @@ public final class P99Push {
                 .setSmallIcon(R.drawable.p99_notice)
                 .setColor(COLOUR)
                 .setContentTitle(title)
-                .setContentText(body)
+                .setContentText(told(who, body))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .setShowWhen(true)
@@ -193,7 +198,7 @@ public final class P99Push {
         final Notification.BigTextStyle whole = new Notification.BigTextStyle();
         final boolean named = who != null && !who.isEmpty();
         if (named)
-            whole.setBigContentTitle(who);
+            whole.setBigContentTitle(signed(who));
         whole.bigText((named ? title + "\n" + spoken(who, body) : body) + (subtitle == null || subtitle.isEmpty() ? "" : "\n" + subtitle));
         notice.setStyle(whole);
         if (face != null)
@@ -263,6 +268,27 @@ public final class P99Push {
     static void keepToken(Context context, String token) {
         if (token != null && !token.isEmpty())
             prefs(context).edit().putString(TOKEN, token).apply();
+    }
+
+    static String signed(String who) {
+        return who.endsWith(" " + CLAUDE) ? who + " Claude" : who;
+    }
+
+    static int named(String who) {
+        for (final String sign : new String[] { CLAUDE, CODEX }) {
+            final int at = who.lastIndexOf(" " + sign);
+            if (at > 0)
+                return at;
+        }
+        return who.length();
+    }
+
+    private static CharSequence told(String who, String body) {
+        if (who == null || who.isEmpty() || !body.startsWith(who + " "))
+            return body;
+        final SpannableStringBuilder said = new SpannableStringBuilder(signed(who)).append(body, who.length(), body.length());
+        said.setSpan(new StyleSpan(Typeface.BOLD), 0, named(who), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return said;
     }
 
     static String spoken(String who, String body) {
