@@ -441,6 +441,43 @@ fn a_home_of_three_kept_spaces_reads_every_board_and_waits_across_them() {
 }
 
 #[test]
+fn the_window_learns_at_once_which_keys_of_a_text_are_cards_once_every_space_is_at_hand() {
+    let engine = engine_at(&many_spaces("card-links"));
+    let ask = json!({ "space": "acme", "written": ["BUG-1", "TASK-5", "lab/BUG-4", "UTF-8"] });
+    assert!(engine.at_once("cardLinks", ask.clone(), true).is_none());
+    let found = engine.call("cardLinks", ask.clone()).unwrap();
+    let named: Vec<String> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| {
+            format!(
+                "{} {}/{}",
+                n["written"].as_str().unwrap(),
+                n["space"].as_str().unwrap(),
+                n["key"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [
+            "BUG-1 acme/BUG-1",
+            "TASK-5 lab/TSK-5",
+            "lab/BUG-4 lab/BUG-4"
+        ]
+    );
+    assert_eq!(found[0]["title"], "Checkout button does nothing");
+    assert_eq!(engine.at_once("cardLinks", ask, true), Some(found));
+    engine.call("demoStart", Value::Null).unwrap();
+    let sample = json!({ "space": "juniper", "written": ["BUG-12", "TSK-5", "UTF-8"] });
+    let sample = engine.call("cardLinks", sample).unwrap();
+    assert_eq!(sample[0]["space"], "juniper", "{sample}");
+    assert_eq!(sample[1]["space"], "studio", "{sample}");
+    assert_eq!(sample.as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn the_window_reads_its_page_at_once_and_a_warm_ask_never_reads_the_disk() {
     let engine = engine_at(&many_spaces("at-once"));
     let of = |slug: &str| json!({ "space": slug, "projects": [], "kinds": [], "marks": [], "assignee": null });

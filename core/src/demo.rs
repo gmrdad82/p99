@@ -1229,6 +1229,44 @@ impl Demo {
         })
     }
 
+    pub fn card_links(
+        &self,
+        space: &str,
+        written: &[String],
+    ) -> Result<Vec<crate::card_link::Named>, CoreError> {
+        let state = self.state();
+        Demo::space_known(&state, space)?;
+        let mut config = crate::config::Config::default();
+        for space in &state.spaces {
+            let account = crate::config::Account {
+                key: "sample".into(),
+                ..crate::config::Account::default()
+            };
+            config.accounts.insert(space.slug.clone(), account);
+        }
+        let spaces = crate::card_link::joined_spaces(&config);
+        Ok(written
+            .iter()
+            .filter_map(|word| {
+                let place = crate::card_link::place(&config, space, word)?;
+                crate::card_link::choose(&place, &spaces, |slug, key| {
+                    let key = crate::wire::today_key(key.to_owned());
+                    let card = state
+                        .cards
+                        .iter()
+                        .find(|c| c.space == slug && c.key == key)?;
+                    Some(crate::card_link::Named {
+                        written: word.clone(),
+                        space: slug.to_owned(),
+                        handle: slug.to_owned(),
+                        key: card.key.clone(),
+                        title: card.title.clone(),
+                    })
+                })
+            })
+            .collect())
+    }
+
     pub fn card(&self, card: &CardRef) -> Result<CardDetail, CoreError> {
         let state = self.state();
         let c = &state.cards[Demo::at(&state, card)?];

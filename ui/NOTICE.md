@@ -4,6 +4,7 @@
 
 - **Inter** 4.001, by Rasmus Andersson and the Inter Project Authors, under the SIL Open Font License 1.1. Bundled as "P99 Sans" (`qml/P99/fonts/sans*.ttf`).
 - **JetBrains Mono** 2.211, by the JetBrains Mono Project Authors, under the SIL Open Font License 1.1. Bundled as "P99 Mono" (`qml/P99/fonts/mono.ttf`).
+- **P99 Mark** (`qml/P99/fonts/mark.ttf`) is P99's own icon as a font of two shapes, made from `qml/P99/marks/p99-icon-round.png` by `bin/mark-font`.
 
 The licence text and both copyright lines are in `qml/P99/fonts/OFL.txt`, shipped beside the fonts.
 

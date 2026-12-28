@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import P99
 import "Markdown.js" as Md
 
@@ -12,9 +13,35 @@ Item {
     property var files: []
     signal fileAsked(int id)
     property string tone: "ink"
-    readonly property var colours: ({ accent: Theme.accent.toString(), code: Theme.soft.toString(), mono: Theme.mono, sites: md.sites, files: md.files.length > 0 })
+    property string space: ""
+    property var cards: ({})
+    readonly property var wanted: Md.wanted(blocks)
+    readonly property var colours: ({ card: written => md.cards[written] || null, home: md.space, accent: Theme.accent.toString(), code: Theme.soft.toString(), mono: Theme.mono, sites: md.sites, files: md.files.length > 0 })
+
+    function seek(again) {
+        const about = space
+        if (!space.length || !wanted.length)
+            return found([])
+        Backend.cardLinks(space, wanted, again === true, list => {
+            if (about === md.space)
+                md.found(list)
+        })
+    }
+
+    function found(list) {
+        const now = {}
+        for (const one of list)
+            now[one.written] = one
+        if (JSON.stringify(now) === JSON.stringify(cards))
+            return
+        letGo()
+        cards = now
+    }
 
     function follow(link) {
+        const card = /^card:(.+)$/.exec(link)
+        if (card)
+            return Nav.deeper(() => Backend.follow("p99://card/" + card[1], true, true))
         const named = /^p99:(\d+)$/.exec(link)
         if (named)
             return fileAsked(Number(named[1]))
@@ -59,10 +86,37 @@ Item {
     implicitHeight: rows.height
     height: implicitHeight
     onVisibleChanged: if (!visible) letGo()
+    onWantedChanged: seek()
+    onSpaceChanged: seek()
     onBlocksChanged: if (pick) Qt.callLater(() => { if (md.pick) md.pick.again() })
     Component.onDestruction: letGo()
 
     Component { id: maker; TextPick {} }
+
+    Connections {
+        target: Backend
+        enabled: md.wanted.length > 0
+        function onLinksMoved() { md.seek(true) }
+    }
+
+    component Said: Text {
+        property string typed: ""
+        property real spread: 1.25
+        readonly property string drawn: Md.inline(typed, md.colours)
+        readonly property bool carded: drawn.indexOf("\uf7a1") >= 0
+        readonly property var cards: carded ? Md.drawn(typed, md.colours) : []
+        text: carded ? Md.rich(drawn, md.colours, spread) : drawn
+        textFormat: carded ? Text.RichText : Text.StyledText
+        lineHeight: spread
+        bottomPadding: topPadding + (carded ? (spread - 1) * font.pixelSize * 1.06 : 0)
+        wrapMode: Text.Wrap
+        color: Theme.tone(md.tone)
+        linkColor: Theme.accent
+        font.family: Theme.sans
+        font.pixelSize: md.size
+        Accessible.role: Accessible.StaticText
+        Accessible.name: Md.spoken(drawn)
+    }
 
     Column {
         id: rows
@@ -101,7 +155,11 @@ Item {
         property string over: ""
         property point from: Qt.point(0, 0)
         hoverEnabled: !Theme.touch
+        readonly property var card: Object.values(md.cards).find(c => over === "card:" + c.space + "/" + c.key) || null
         cursorShape: over.length ? Qt.PointingHandCursor : Qt.IBeamCursor
+        ToolTip.visible: card !== null && !pressed
+        ToolTip.delay: 400
+        ToolTip.text: card ? card.title : ""
         preventStealing: mouse || choosing
         pressAndHoldInterval: Carry.hold
         onPressed: e => {
@@ -172,34 +230,24 @@ Item {
 
     Component {
         id: mdPara
-        Text {
+        Said {
             id: para
             readonly property var b: parent && parent.b ? parent.b : ({ text: "", mark: "", level: 4 })
             function leaves() { return [{ item: para }] }
             width: parent ? parent.width : 0
-            text: Md.inline(b.text, md.colours)
-            textFormat: Text.StyledText
-            wrapMode: Text.Wrap
-            color: Theme.tone(md.tone)
-            linkColor: Theme.accent
-            font.family: Theme.sans
-            font.pixelSize: md.size
-            lineHeight: 1.25
+            typed: b.text
         }
     }
 
     Component {
         id: mdHeading
-        Text {
+        Said {
             id: heading
             readonly property var b: parent && parent.b ? parent.b : ({ text: "", mark: "", level: 4 })
             function leaves() { return [{ item: heading }] }
             width: parent ? parent.width : 0
-            text: Md.inline(b.text, md.colours)
-            textFormat: Text.StyledText
-            wrapMode: Text.Wrap
-            color: Theme.tone(md.tone)
-            font.family: Theme.sans
+            typed: b.text
+            spread: 1
             font.weight: Font.DemiBold
             font.pixelSize: b.level <= 1 ? md.size + 6 : b.level === 2 ? md.size + 3 : md.size
         }
@@ -223,18 +271,11 @@ Item {
                 font.features: { "tnum": 1 }
                 lineHeight: 1.25
             }
-            Text {
+            Said {
                 id: words
                 x: 32
                 width: parent.width - 32
-                text: Md.inline(b.text, md.colours)
-                textFormat: Text.StyledText
-                wrapMode: Text.Wrap
-                color: Theme.tone(md.tone)
-                linkColor: Theme.accent
-                font.family: Theme.sans
-                font.pixelSize: md.size
-                lineHeight: 1.25
+                typed: b.text
             }
         }
     }
@@ -311,17 +352,14 @@ Item {
                             Repeater {
                                 id: cellsOf
                                 model: table.columns
-                                Text {
+                                Said {
                                     required property int index
                                     width: table.cell
                                     padding: 8
-                                    text: Md.inline(line.modelData[index] || "", md.colours)
-                                    textFormat: Text.StyledText
-                                    wrapMode: Text.Wrap
+                                    typed: line.modelData[index] || ""
+                                    spread: 1
                                     horizontalAlignment: table.b.align[index] === "right" ? Text.AlignRight : table.b.align[index] === "center" ? Text.AlignHCenter : Text.AlignLeft
                                     color: Theme.ink
-                                    linkColor: Theme.accent
-                                    font.family: Theme.sans
                                     font.pixelSize: md.size - 1
                                     font.weight: line.index === 0 ? Font.DemiBold : Font.Normal
                                 }
@@ -341,17 +379,12 @@ Item {
             width: parent ? parent.width : 0
             height: quoteText.height
             Rectangle { width: 3; height: parent.height; radius: 1.5; color: Theme.hairline }
-            Text {
+            Said {
                 id: quoteText
                 x: 14
                 width: parent.width - 14
-                text: Md.inline(b.text, md.colours)
-                textFormat: Text.StyledText
-                wrapMode: Text.Wrap
+                typed: b.text
                 color: Theme.soft
-                font.family: Theme.sans
-                font.pixelSize: md.size
-                lineHeight: 1.25
             }
         }
     }

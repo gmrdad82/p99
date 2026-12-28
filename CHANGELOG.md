@@ -2,6 +2,36 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Windows (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.64
+
+- Write a card's key in a text or a comment, such as BUG-12, or lab/BUG-12 for a card of another space, and whoever may open that card sees a link to it, with the P99 mark in front. A click opens the card right there, and Back returns to the one you came from.
+- A pasted link to a card shows as its key too. A key you can't open stays plain text, cards written before have their links already, and a copy gives back what was written.
+
+## macOS 1.7.64
+
+- Write a card's key in a text or a comment, such as BUG-12, or lab/BUG-12 for a card of another space, and whoever may open that card sees a link to it, with the P99 mark in front. A click opens the card right there, and Back returns to the one you came from.
+- A pasted link to a card shows as its key too. A key you can't open stays plain text, cards written before have their links already, and a copy gives back what was written.
+
+## Windows 1.7.64
+
+- Write a card's key in a text or a comment, such as BUG-12, or lab/BUG-12 for a card of another space, and whoever may open that card sees a link to it, with the P99 mark in front. A click opens the card right there, and Back returns to the one you came from.
+- A pasted link to a card shows as its key too. A key you can't open stays plain text, cards written before have their links already, and a copy gives back what was written.
+
+## Web 1.8.51
+
+- Write a card's key in a text or a comment, such as BUG-12, or lab/BUG-12 for a card of another space, and whoever may open that card sees a link to it, with the P99 mark in front. A click or a tap opens the card right there, and the browser's Back returns to the one you came from.
+- A pasted link to a card shows as its key too. A key you can't open stays plain text, cards written before have their links already, and a copy gives back what was written.
+
+## Android 1.0.56
+
+- Write a card's key in a text or a comment, such as BUG-12, or lab/BUG-12 for a card of another space, and whoever may open that card sees a link to it, with the P99 mark in front. A tap opens the card right there, and Back returns to the one you came from.
+- A pasted link to a card shows as its key too. A key you can't open stays plain text, cards written before have their links already, and a copy gives back what was written.
+
+## iOS 1.0.52
+
+- Write a card's key in a text or a comment, such as BUG-12, or lab/BUG-12 for a card of another space, and whoever may open that card sees a link to it, with the P99 mark in front. A tap opens the card right there, and Back returns to the one you came from.
+- A pasted link to a card shows as its key too. A key you can't open stays plain text, cards written before have their links already, and a copy gives back what was written.
+
 ## Linux 1.7.63
 
 - A Bug card is a clear red and a Video card green, so the two no longer look alike. Cards you already have change by themselves.

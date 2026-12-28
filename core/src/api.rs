@@ -577,6 +577,7 @@ pub enum Event {
         space: String,
     },
     SpacesChanged,
+    LinksChanged,
     Notice(Notice),
     UpdateAvailable {
         version: String,
@@ -647,6 +648,7 @@ struct Heard {
     usernames: HashMap<String, String>,
     avatars: HashMap<String, String>,
     faces_asked: std::collections::HashSet<(String, String, String)>,
+    keys_had: HashMap<(String, String, String), Option<bool>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -1040,6 +1042,83 @@ impl Core {
 
     pub fn local_link(&self, link: &str) -> String {
         crate::card_link::local_link(&self.config(), link)
+    }
+
+    pub fn card_links(
+        &self,
+        space: &str,
+        written: &[String],
+    ) -> Result<Vec<crate::card_link::Named>, CoreError> {
+        if let Some(demo) = &self.demo {
+            return demo.card_links(space, written);
+        }
+        self.known(space)?;
+        let config = self.config();
+        let spaces = crate::card_link::joined_spaces(&config);
+        let mut boards: HashMap<String, Option<Arc<Laid>>> = HashMap::new();
+        let mut ask: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        let mut out = Vec::new();
+        for word in written {
+            let Some(place) = crate::card_link::place(&config, space, word) else {
+                continue;
+            };
+            let found = crate::card_link::choose(&place, &spaces, |slug, key| {
+                let laid = boards
+                    .entry(slug.to_owned())
+                    .or_insert_with(|| self.shown(slug).ok().flatten())
+                    .clone()?;
+                let card = laid.board.cards.iter().find(|c| same_card(&c.key, key))?;
+                let had = card.key == crate::wire::today_key(key.to_owned())
+                    || self.had_key(slug, key, &card.key, &mut ask);
+                had.then(|| crate::card_link::Named {
+                    written: word.clone(),
+                    space: slug.to_owned(),
+                    handle: crate::card_link::handle(&config, slug).to_owned(),
+                    key: card.key.clone(),
+                    title: card.title.clone(),
+                })
+            });
+            out.extend(found);
+        }
+        for (slug, keys) in ask {
+            let sent = self.with_space(&slug, |merged, at| merged.known(at, keys.clone()));
+            if sent.is_err() {
+                let mut heard = self.heard();
+                for (written, now) in keys {
+                    heard.keys_had.remove(&(slug.clone(), written, now));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn had_key(
+        &self,
+        space: &str,
+        key: &str,
+        now: &str,
+        ask: &mut BTreeMap<String, Vec<(String, String)>>,
+    ) -> bool {
+        let about = (space.to_owned(), key.to_owned(), now.to_owned());
+        if let Some(said) = self.heard().keys_had.get(&about) {
+            return *said == Some(true);
+        }
+        let kind = key
+            .split_once('-')
+            .and_then(|(head, _)| crate::wire::kind_of_prefix(head));
+        let kept = self.local.kept_thread(space, now).is_some_and(|thread| {
+            thread
+                .events
+                .iter()
+                .any(|e| e.kind == "kind" && e.detail["from"].as_str() == kind)
+        });
+        self.heard().keys_had.insert(about, kept.then_some(true));
+        if !kept {
+            ask.entry(space.to_owned())
+                .or_default()
+                .push((key.to_owned(), now.to_owned()));
+        }
+        kept
     }
 
     fn heard(&self) -> std::sync::MutexGuard<'_, Heard> {
@@ -3007,6 +3086,26 @@ fn translate(slugs: &[String], local: &Local, heard: &Mutex<Heard>, news: News) 
         News::Face(at, username, version, Err(_)) => {
             heard.faces_asked.remove(&(slug(at), username, version));
             Vec::new()
+        }
+        News::Known(at, said) => {
+            let mut more = false;
+            for (written, now, had) in said {
+                let about = (slug(at), written, now);
+                match had {
+                    Some(had) => {
+                        more |= had;
+                        heard.keys_had.insert(about, Some(had));
+                    }
+                    None => {
+                        heard.keys_had.remove(&about);
+                    }
+                }
+            }
+            if more {
+                vec![Event::LinksChanged]
+            } else {
+                Vec::new()
+            }
         }
         News::Named(_) => vec![Event::SpacesChanged],
         News::Me(_, Err(_)) | News::Busy => Vec::new(),

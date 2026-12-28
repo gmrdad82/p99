@@ -12,6 +12,7 @@ Every command answers `--json`. The JSON column names the fields to read. "the c
 | `call` runs one of the calls below by name | every screen | each row below | each row below |
 | `begin` starts syncing once the first frame shows the kept cards | the app's start | window-only, see below | - |
 | `atOnce` answers a read from the kept copy in the same frame | the first frame of the board, a card and Waiting on you | window-only, see below | - |
+| `cardLinks` says which keys written in a text are cards the reader can open | a card's text and comments | window-only, see below | - |
 | `keepView` keeps the last view for the next start | every screen | window-only, see below | - |
 | `localLink` names the space a link opens by this device's own slug | a link followed from outside | window-only, see below | - |
 | `notify` shows a system notification | a card starts to wait for the person while the app runs | window-only, see below; `p99 cards --waiting` lists the same cards | `count` `cards` with `reason` |
@@ -189,6 +190,7 @@ These can't exist in a terminal. The row names the command that reaches the same
 - `begin` and `atOnce`: a window paints what this device kept, then asks the space; a command prints once, when it has its answer.
 - `waitingUnread`: it keeps the window from saying that nothing waits before it was read; `p99 cards --waiting` answers only once it has read the list.
 - `unheardAnswers` and `answerHeard`: a window can close before its press arrives; `p99 reader go` and `p99 reader no` say at once whether it did.
+- `cardLinks`: a window draws a key in a text as a link; a terminal prints the key as it was written, and `p99 show <KEY>` opens it.
 - `keepView`: a window reopens at its last screen; a terminal has no screen to reopen.
 - `giveFrame`: the window fills in the picture of an older video the person has just opened there; `p99 card attach` stores it with the video from the start.
 - `localLink`: a window follows a link to a space of its own list; a terminal names the space with `--space`.

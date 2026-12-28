@@ -98,9 +98,19 @@ const SLOW: [&str; 46] = [
     "refreshCommand",
 ];
 
-const AT_ONCE: [&str; 11] = [
-    "settings", "signedIn", "me", "spaces", "projects", "people", "board", "boardAll", "done",
-    "card", "queued",
+const AT_ONCE: [&str; 12] = [
+    "settings",
+    "signedIn",
+    "me",
+    "spaces",
+    "projects",
+    "people",
+    "board",
+    "boardAll",
+    "done",
+    "card",
+    "queued",
+    "cardLinks",
 ];
 
 pub struct CoreEngine {
@@ -376,6 +386,12 @@ impl CoreEngine {
             "card" => {
                 let card: CardRef = whole(&args)?;
                 out(core.card(&card).map_err(failure)?)
+            }
+            "cardLinks" => {
+                let written: Vec<String> = whole(&args["written"])?;
+                out(core
+                    .card_links(&text(&args, "space"), &written)
+                    .map_err(failure)?)
             }
             "waiting" => out(core.waiting().map_err(failure)?),
             "waitingUnread" => out(core.waiting_unread()),
@@ -741,7 +757,12 @@ impl CoreEngine {
         if !AT_ONCE.contains(&what) {
             return None;
         }
-        if warm && !self.at_hand(&args) {
+        let about = if what == "cardLinks" {
+            &Value::Null
+        } else {
+            &args
+        };
+        if warm && !self.at_hand(about) {
             return None;
         }
         self.call(what, args).ok()

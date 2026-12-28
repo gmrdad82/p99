@@ -1,4 +1,4 @@
-import { render as markdown } from "/_p99/markdown.js?v=__P99_VERSION__";
+import { cardOf, cardSpots, putCard, render as markdown } from "/_p99/markdown.js?v=__P99_VERSION__";
 import { appLabel, appLink } from "/_p99/html.js?v=__P99_VERSION__";
 import look, { dueShown, dueTinted, joinNames, typing, watchFields } from "/_p99/look.js?v=__P99_VERSION__";
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
@@ -175,6 +175,7 @@ const WORDS = {
   reply_gone: "replying to a deleted comment",
   reply_cancel: "Cancel the reply",
   mention_list: "People",
+  card_link: "card {key}",
   manage: "Manage",
   assignee: "Assignee",
   nobody: "Unassigned",
@@ -1232,6 +1233,7 @@ function chrome() {
   root.append(scrim, panel);
   swipe(head);
   root.addEventListener("keydown", keys);
+  root.addEventListener("copy", copied);
   small.addEventListener("change", () => { if (S.open) scrim.hidden = !small.matches && !mid.matches; });
   mid.addEventListener("change", () => { if (S.open) scrim.hidden = !small.matches && !mid.matches; });
 }
@@ -2358,7 +2360,7 @@ function thread(t) {
     manager && i.github && i.github.length ? h("ul", { class: "p99-commits" }, i.github.filter((g) => /^https:\/\//.test(g.url || "")).map((g) => h("li", { "data-fixes": g.rel !== "refs" }, h("a", { href: g.url, target: "_blank", rel: "noopener noreferrer", text: say(g.kind === "pull" ? "github_pull" : "github_issue", { n: g.number }) })))) : null,
     detailsHead(i, edit),
     !i.body ? h("p", { class: "p99-empty-body", text: o.fields.no_details }) : null,
-    summed(h("div", { class: "p99-body", hidden: !i.body, onclick: zoom }, markdown(i.body || "", document, byId, !!(i.reporter && i.reporter.agent))), [i.body, files.map((a) => a.id)]),
+    summed(h("div", { class: "p99-body", hidden: !i.body, onclick: zoom }, cardLinked(markdown(i.body || "", document, byId, !!(i.reporter && i.reporter.agent)))), [i.body, files.map((a) => a.id)]),
     shots.length ? summed(h("div", { class: "p99-shots" }, shots.map((a) =>
       h("figure", { class: "p99-shot", "data-role": a.role }, lensable(a, thumb(a)), h("figcaption", { text: say("shot_" + a.role, { n: (a.mark || 0) + 1 }) }))
     )), shots) : null,
@@ -2893,7 +2895,7 @@ function entries(t, byId, mine) {
     const reacts = (c.reactions || []).some((r) => r.count > 0);
     return h("li", { class: "p99-comment", "data-entry": "c" + c.id, "data-to": agent.id, "data-plan": agreed, "data-sum": [files.map(drawnAs).join("+"), c.revision || 1, late ? "late" : "", agreed ? "plan" : ""].join("|") },
       h("p", { class: "p99-meta" }, faced(faceOf(c.author), c.author), h("b", { text: nameOf(c.author) }), h("span", { class: "p99-to" }, say("to_agent"), " ", agentMark(c.to), agent.name), h("time", { text: ago(c.created_at) }), agreed ? h("span", { class: "p99-agreed", text: say("agreed_plan") }) : null, late ? h("span", { class: "p99-unseen", text: say("turn_unseen", { agent: agent.name }) }) : null),
-      text ? h("div", { class: "p99-body", onclick: noteTap(files) }, chips(markdown(text, document, byId, true), c.mentions)) : null,
+      text ? h("div", { class: "p99-body", onclick: noteTap(files) }, cardLinked(chips(markdown(text, document, byId, true), c.mentions))) : null,
       noteFiles(files),
       reacts ? reactBar(t.issue, c) : null);
   };
@@ -2912,7 +2914,7 @@ function entries(t, byId, mine) {
         h("p", { class: "p99-meta" }, faced(o.fields ? faceOf(c.author) : disc(c.author, 22), c.author), h("b", null, named(c.author)), h("time", { text: o.fields ? ago(c.created_at) : when(c.created_at) }), h("button", { type: "button", class: "p99-reply", text: say("reply"), onclick: () => replyTo(c) })),
         parent === null ? null : quoted(parent, c.parent_id),
         sound ? (sound.src ? player(sound.src, sound.voice_ms, voiceWords()) : h("p", { class: "p99-voice-none", text: say("voice") + ", " + clock(sound.voice_ms) })) : null,
-        text ? h("div", { class: "p99-body", onclick: noteTap(files) }, chips(markdown(text, document, byId, !!(c.author && c.author.agent)), c.mentions)) : null,
+        text ? h("div", { class: "p99-body", onclick: noteTap(files) }, cardLinked(chips(markdown(text, document, byId, !!(c.author && c.author.agent)), c.mentions))) : null,
         noteFiles(files.filter((a) => a !== sound)),
         reactBar(t.issue, c));
     }
@@ -3053,6 +3055,61 @@ function chips(node, list) {
     n.replaceWith(...parts);
   }
   return node;
+}
+function cardLinked(node) {
+  if (!o.cards || !node) return node;
+  const f = document.createDocumentFragment();
+  f.append(...(node instanceof Node ? [node] : [].concat(node)));
+  const wants = drawCards(f);
+  if (!wants.length) return f;
+  if (!S.wants) queueMicrotask(findCards);
+  S.wants = (S.wants || []).concat({ wants, part: f.firstChild });
+  return f;
+}
+function drawCards(node) {
+  const wants = [];
+  for (const spot of cardSpots(node).reverse()) {
+    const found = o.cards.now(spot.written);
+    if (found) putCard(spot, cardAt(spot, found));
+    else if (found === undefined) wants.push(spot.written);
+  }
+  return wants;
+}
+function findCards() {
+  const { wants, cards } = { wants: S.wants, cards: o.cards };
+  S.wants = null;
+  cards.find([...new Set(wants.flatMap((w) => w.wants))]).then(() => {
+    if (o.cards !== cards) return;
+    for (const body of new Set([...wants.map((w) => w.part.parentNode), ...root.querySelectorAll(".p99-body")])) if (body) drawCards(body);
+  });
+}
+function cardAt(spot, found) {
+  const to = cardOf(spot.written);
+  const shown = spot.shown || (found.home ? "" : found.space + "/") + to.key;
+  const a = h("a", { class: "p99-card-link", href: found.url, "aria-label": say("card_link", { key: shown }), title: found.title, text: shown, onclick: (e) => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    o.cards.visit(found);
+  } });
+  a.p99Card = spot.shown ? "" : spot.written;
+  return a;
+}
+function copied(e) {
+  const picked = root.getSelection ? root.getSelection() : document.getSelection();
+  if (!e.clipboardData || !picked || !picked.rangeCount || picked.isCollapsed) return;
+  const range = picked.getRangeAt(0);
+  const part = range.cloneContents();
+  const were = [...root.querySelectorAll(".p99-body .p99-card-link")].filter((a) => range.intersectsNode(a));
+  const links = [...part.querySelectorAll(".p99-card-link")];
+  if (were.length !== links.length || !were.some((a) => a.p99Card)) return;
+  links.forEach((a, n) => { if (were[n].p99Card && a.textContent === were[n].textContent) a.textContent = were[n].p99Card; });
+  const box = h("div", { class: "p99-body p99-copied" });
+  box.append(part);
+  scroller.append(box);
+  e.clipboardData.setData("text/plain", box.innerText);
+  e.clipboardData.setData("text/html", box.innerHTML);
+  box.remove();
+  e.preventDefault();
 }
 function mentionChip(p) {
   const self = !!(me && ((p.email && me.email && String(p.email).toLowerCase() === String(me.email).toLowerCase()) || (me.username && p.username === me.username)));

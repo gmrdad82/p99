@@ -20,6 +20,7 @@ The seed must not follow the calendar. Its due days are written from the day the
 | Board `done=50`, cold | 2,763 |
 | Open a card (`GET /v1/cards/{key}`) | 508 |
 | Read a card (`GET /v1/issues/{key}`) | 88 |
+| Find the cards 10 keys in a text name (`GET /v1/known`) | 21: two for each key; 41 when all ten changed their kind |
 | The same card again with `If-None-Match` | 2 |
 | Card list (`GET /v1/cards`), cold | 8,158 |
 | Card list again, nothing changed | 5 |

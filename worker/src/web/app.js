@@ -1,5 +1,5 @@
 import look, { FOCUS_CSS, PROJECT_CSS, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { MOST_PROJECTS, PICTURE_BYTES, busy, desktopFirst, digits, isDesktopFirst, dropdown, dropStyle, faceMenu, codeFontPref, fontPref, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, lookPref, pages, pressed, pressing, projectTint, seg, square, tintOf, withArchive, tracked, overOf, whyOf } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { MOST_PROJECTS, PICTURE_BYTES, busy, desktopFirst, digits, cardFinder, isDesktopFirst, dropdown, dropStyle, faceMenu, codeFontPref, fontPref, glints, flight, gear, glyph, h, sortable, liveDot, liveTell, lookPref, pages, pressed, pressing, projectTint, seg, square, tintOf, withArchive, tracked, overOf, whyOf } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { stream } from "/_p99/live.js?v=__P99_VERSION__";
 import { saver as autosave } from "/_p99/avatar.js?v=__P99_VERSION__";
 import { tips } from "/_p99/tip.js?v=__P99_VERSION__";
@@ -88,6 +88,7 @@ const SHEET = "app";
 const S = { stats: null, spaces: null, me: null, space: null, panel: null, avatar: null, boardMod: null, css: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, order: null, mine: null, mineMore: null, boards: new Map(), shown: null, ready: null };
 let mark = root.dataset.kept || "";
 let shelf = mark ? openShelf(mark) : null;
+S.cards = cardFinder(reached);
 const K = pages({
   S,
   version: V,
@@ -422,7 +423,8 @@ function forgetAll() {
   mark = "";
   clearTimeout(S.retry);
   S.boards.clear();
-  S.shown = S.ready = S.sought = null;
+  S.shown = S.ready = S.sought = S.shared = null;
+  S.cards = cardFinder(reached);
   S.mine = S.mineMore = null;
   S.spaces = null;
   S.me = null;
@@ -823,11 +825,15 @@ function openItem(key, from) {
     row: key && from && from.p99Row ? from.p99Row : null,
     early: key ? K.taken(SHEET + "|" + key) : null,
     kept: keptCard,
-    keep: keepCard,
+    keep: (k, t) => {
+      if (t.url) S.shared = t.url.slice(0, t.url.lastIndexOf("/") + 1).toLowerCase();
+      keepCard(k, t);
+    },
     me: S.me && S.me.email ? S.me : null,
     project: picked()[0] || "",
     fields: Object.assign({ space: switchList().length > 1 ? spaceName() : null, spaceKey: (S.space && S.space.space && S.space.space.slug) || spaceName(), tint: wordsOf, projectTint: projectColour }, SAID),
     link: cardLink,
+    cards: { now: (w) => { const found = S.cards.now(SHEET, w); return found && Object.assign(found, { home: true }); }, find: (list) => S.cards.find(SHEET, list), visit },
     gone: () => {
       S.sheet.open = false;
       forgetAll();
@@ -1089,6 +1095,22 @@ function route() {
 function pathKey() {
   const m = CARD_AT.exec(location.pathname);
   return m ? m[1].toUpperCase() : null;
+}
+
+function reached() {
+  return [{
+    handle: SHEET,
+    names: [S.space && S.space.space && S.space.space.slug],
+    held: (key) => [...S.boards.values()].flatMap((v) => v.d.cards).find((c) => c.key === key),
+    ask: (keys) => api("GET", "/known?keys=" + keys.join(",")),
+    url: cardLink,
+    at: (url, space) => (!space && new URL(url).origin === location.origin) || (!!S.shared && url.toLowerCase().startsWith(S.shared)),
+  }];
+}
+
+function visit(found) {
+  K.further(HOME + found.key);
+  openItem(found.key);
 }
 
 function cardLink(key) {

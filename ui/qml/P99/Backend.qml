@@ -584,7 +584,13 @@ QtObject {
         onTriggered: backend.overdue()
     }
 
-    readonly property var atOnce: ["settings", "signedIn", "me", "spaces", "projects", "people", "board", "boardAll", "done", "card", "queued"]
+    readonly property var atOnce: ["settings", "signedIn", "me", "spaces", "projects", "people", "board", "boardAll", "done", "card", "queued", "cardLinks"]
+
+    signal linksMoved()
+
+    function cardLinks(sp, written, again, done) {
+        promptly(again ? 0 : Math.max(1, prompt), () => call("cardLinks", { space: sp, written: written }, done, () => done([])))
+    }
 
     function waitsOnNetwork(what) {
         return network.indexOf(what) >= 0 && !(what === "syncNow")
@@ -732,6 +738,7 @@ QtObject {
             Qt.callLater(loadProjects)
             if (e.space)
                 loadSpaceActivity(e.space)
+            Qt.callLater(linksMoved)
             Qt.callLater(loadWaiting)
             if (query.length)
                 Qt.callLater(runSearch)
@@ -809,11 +816,15 @@ QtObject {
             Qt.callLater(loadBoard)
             break
         }
+        case "links-changed":
+            Qt.callLater(linksMoved)
+            break
         case "people-changed":
             loadPeople(e.space)
             loadMe()
             break
         case "spaces-changed":
+            Qt.callLater(linksMoved)
             call("spaces", {}, list => applySpaces(list))
             if (signedIn.length)
                 loadDoorSpaces()

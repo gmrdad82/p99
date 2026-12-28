@@ -18,6 +18,7 @@ const DONE_LANE = LANES.length - 1;
 const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
 const SINCE_RULE = "since must be a time like 2026-10-22T08:00:00Z";
 const MAX_SHOWN_KEY = 40;
+const MAX_KNOWN = 50;
 const EMAIL_FIELDS = { assignee: ["from", "to"], mail: ["to"] };
 const HANDLES = [
   ["reporter_email", "reporter_username", "reporter_name"],
@@ -450,6 +451,28 @@ export async function reachedDetails(c, kinds, details) {
   });
 }
 
+export async function knownCards(c) {
+  K.requireEmptyBody(c);
+  const asked = [...new Set((c.url.searchParams.get("keys") ?? "").split(",").map((key) => key.trim().toUpperCase()).filter(Boolean))];
+  if (asked.length > MAX_KNOWN) K.fail(400, `ask for at most ${MAX_KNOWN} keys at a time`);
+  const named = asked.flatMap((key) => {
+    const kind = /^[A-Z]+-\d+$/.test(key) ? K.kindOfPrefix(key.split("-")[0]) : null;
+    const id = kind ? K.parseKey(key) : null;
+    return id === null ? [] : [{ key, id, kind }];
+  });
+  const cards = {};
+  if (named.length === 0) return K.json(200, { cards });
+  const q = K.query([JSON.stringify(named)]);
+  const scope = scopeOf(boardView(c), q);
+  const { results } = await c.env.DB.prepare(
+    `SELECT json_extract(a.value, '$.key') AS asked, i.id, i.kind, i.title FROM json_each(?1) a CROSS JOIN items i ON i.id = json_extract(a.value, '$.id')
+     WHERE ${scope("i")} AND CASE WHEN i.kind = json_extract(a.value, '$.kind') THEN 1
+       ELSE EXISTS (SELECT 1 FROM events e WHERE e.item_id = i.id AND e.kind = 'kind' AND json_extract(e.detail_json, '$.from') = json_extract(a.value, '$.kind')) END`,
+  ).bind(...q.binds).all();
+  for (const row of results) cards[row.asked] = { key: K.keyOf(row.kind, row.id), title: row.title };
+  return K.json(200, { cards });
+}
+
 export async function getCard(c, rawKey) {
   K.requireEmptyBody(c);
   const row = await cardRow(c, rawKey, true);
@@ -566,6 +589,7 @@ export function cardFilters(c, params, q, where) {
 }
 
 export const CARD_READS = [
+  ["GET", /^\/known$/, knownCards],
   ["GET", /^\/cards$/, listCards],
   ["GET", /^\/cards\/([^/]+)$/, getCard],
 ];

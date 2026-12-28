@@ -47,6 +47,7 @@ pub enum News {
     Me(usize, Result<crate::profile::Profile, String>),
     Named(usize),
     Face(usize, String, String, Result<Vec<u8>, String>),
+    Known(usize, Vec<crate::card_link::Said>),
     Notice(crate::api::Notice),
     Update(crate::api::Update),
     Busy,
@@ -139,6 +140,7 @@ enum Job {
         username: String,
         version: String,
     },
+    Known(Vec<(String, String)>),
     Stop,
 }
 
@@ -895,6 +897,10 @@ impl Merged {
         )
     }
 
+    pub fn known(&self, space: usize, keys: Vec<(String, String)>) -> bool {
+        self.give(space, Job::Known(keys))
+    }
+
     pub fn open_card(&self, space: usize, key: &str) -> bool {
         if self
             .openers
@@ -1079,6 +1085,12 @@ impl Seat {
                     self.tell(News::File(self.at, id, Err(why.to_owned())));
                 }
                 Job::Frame { .. } => {}
+                Job::Known(keys) => self.tell(News::Known(
+                    self.at,
+                    keys.into_iter()
+                        .map(|(written, now)| (written, now, None))
+                        .collect(),
+                )),
                 Job::New(card) => {
                     let said = Err(why.to_owned());
                     self.tell(News::Filed(self.at, card.client_uid, said));
@@ -1158,6 +1170,7 @@ impl Seat {
                 Job::File(id) => self.fetch(client.clone(), id),
                 Job::Frame { key, id } => self.frame(client.clone(), key, id),
                 Job::Face { username, version } => self.face(client.clone(), username, version),
+                Job::Known(keys) => self.known(client.clone(), keys),
                 Job::New(card) => self.file(client, *card, &mut retry),
                 Job::Comment {
                     key,
@@ -1319,6 +1332,32 @@ impl Seat {
                 .map(|face| face.bytes);
             if alive.load(Ordering::SeqCst) {
                 tell(News::Face(at, username, version, face));
+            }
+        });
+    }
+
+    fn known(&self, client: Client, keys: Vec<(String, String)>) {
+        let (at, tell, alive) = (self.at, Arc::clone(&self.tell), Arc::clone(&self.alive));
+        thread::spawn(move || {
+            let mut said = Vec::new();
+            for some in keys.chunks(crate::card_link::MOST_ASKED) {
+                let names: Vec<&str> = some.iter().map(|(written, _)| written.as_str()).collect();
+                let answer = client.json::<serde_json::Value>(
+                    "GET",
+                    &format!("/v1/known?keys={}", names.join(",")),
+                    None,
+                );
+                said.extend(some.iter().map(|(written, now)| {
+                    let had = match &answer {
+                        Ok(value) => Some(value["cards"].get(written).is_some()),
+                        Err(why) if out_of_reach(why) => None,
+                        Err(_) => Some(false),
+                    };
+                    (written.clone(), now.clone(), had)
+                }));
+            }
+            if alive.load(Ordering::SeqCst) {
+                tell(News::Known(at, said));
             }
         });
     }

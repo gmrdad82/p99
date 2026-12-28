@@ -131,6 +131,93 @@ fn web_link(config: &Config, link: &str) -> Option<String> {
     }
 }
 
+pub type Said = (String, String, Option<bool>);
+
+pub const MOST_ASKED: usize = 50;
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Named {
+    pub written: String,
+    pub space: String,
+    pub handle: String,
+    pub key: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    pub space: String,
+    pub key: String,
+    pub elsewhere: bool,
+}
+
+pub fn place(config: &Config, home: &str, written: &str) -> Option<Place> {
+    let here = |space: String, key: &str| {
+        let known = config.accounts.get(&space).is_some_and(joined);
+        (known && key_like(key)).then(|| Place {
+            space,
+            key: key.to_ascii_uppercase(),
+            elsewhere: false,
+        })
+    };
+    let word = written.trim_end_matches('/');
+    if let Some(rest) = word.strip_prefix("p99://card/") {
+        return match rest.split_once('/') {
+            Some((space, key)) => here(slug_of(config, space, None)?, key),
+            None => here(home.to_owned(), rest),
+        };
+    }
+    if let Some(rest) = word
+        .strip_prefix("https://")
+        .or_else(|| word.strip_prefix("http://"))
+    {
+        let host = rest.split('/').next()?.to_ascii_lowercase();
+        let link = web_link(config, word)?;
+        let (space, key) = link.strip_prefix("p99://card/")?.split_once('/')?;
+        let door = crate::door::address_of(Some(config))
+            .and_then(|door| Some(door.split_once("://")?.1.to_ascii_lowercase()));
+        let ours =
+            door.as_deref() == Some(host.as_str()) || crate::door::sits_at(config, space, &host);
+        return ours.then(|| here(space.to_owned(), key)).flatten();
+    }
+    match word.split_once('/') {
+        Some((space, key)) => here(slug_of(config, space, None)?, key),
+        None => key_like(word).then(|| Place {
+            space: home.to_owned(),
+            key: word.to_owned(),
+            elsewhere: true,
+        }),
+    }
+}
+
+pub fn joined_spaces(config: &Config) -> Vec<String> {
+    config
+        .accounts
+        .iter()
+        .filter(|(_, account)| joined(account))
+        .map(|(slug, _)| slug.clone())
+        .collect()
+}
+
+pub fn choose<T>(
+    place: &Place,
+    spaces: &[String],
+    mut find: impl FnMut(&str, &str) -> Option<T>,
+) -> Option<T> {
+    let home = place.space.as_str();
+    if let Some(found) = find(home, &place.key) {
+        return Some(found);
+    }
+    if !place.elsewhere {
+        return None;
+    }
+    let mut others = spaces
+        .iter()
+        .filter(|space| *space != home)
+        .filter_map(|space| find(space, &place.key));
+    others.next().filter(|_| others.next().is_none())
+}
+
 pub fn local_link(config: &Config, link: &str) -> String {
     let Some(rest) = link.strip_prefix("p99://") else {
         return web_link(config, link.trim()).unwrap_or_else(|| link.to_owned());
