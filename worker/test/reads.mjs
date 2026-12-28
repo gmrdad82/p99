@@ -63,6 +63,11 @@ export const BOUNDS = {
   "read the same card again (issues, if-none-match)": 10,
   "open the board (web, warm)": 400,
   "open a card (CLI)": 600,
+  "find 1 key of a text (CLI)": 6,
+  "find 10 keys of a text (CLI)": 30,
+  "find 10 keys under another kind (CLI)": 80,
+  "find 10 keys nobody has (CLI)": 30,
+  "find 10 keys of a text (web)": 40,
   "read a card (hub, issues)": 120,
   "open a card (web)": 600,
   "search (board done q)": 9000,
@@ -380,6 +385,12 @@ export async function measure(port) {
   const web50 = await note("open the board (done=50, cold)", () => signed("GET", "/_p99/v1/board?done=50"));
   const real = cli.json?.cards?.find?.((c) => c.lane < 5)?.key ?? key;
   await note("open a card (CLI)", () => signed("GET", `/_p99/v1/cards/${real}`));
+  const tenth = (n) => `/_p99/v1/known?keys=${(cli.json?.cards ?? []).slice(0, n).map((c) => c.key).join(",")}`;
+  await note("find 1 key of a text (CLI)", () => signed("GET", tenth(1)));
+  await note("find 10 keys of a text (CLI)", () => signed("GET", tenth(10)));
+  await note("find 10 keys under another kind (CLI)", () => signed("GET", `/_p99/v1/known?keys=${(cli.json?.cards ?? []).slice(0, 10).map((c) => `VID-${c.key.split("-")[1]}`).join(",")}`));
+  await note("find 10 keys nobody has (CLI)", () => signed("GET", `/_p99/v1/known?keys=${Array.from({ length: 10 }, (_, i) => `BUG-${900001 + i}`).join(",")}`));
+  await note("find 10 keys of a text (web)", () => web("GET", tenth(10).replace("/v1/", "/api/")));
   const issue = await note("read a card (hub, issues)", () => signed("GET", `/_p99/v1/issues/${real}`));
   const filer = issue.json?.issue?.reporter;
   if (!filer || typeof filer.username !== "string" || !filer.username || !("avatar" in filer)) throw new Error(`the card names who filed it without a username and picture: ${JSON.stringify(filer)}`);
