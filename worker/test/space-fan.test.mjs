@@ -196,7 +196,7 @@ test("a rail drawn again while the fan opens leaves it opening from where it was
 const chipShapes = (page) => inBoard(page, (r) => [...r.querySelectorAll(".sbadge, .sfan i")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => {
   const s = getComputedStyle(e);
   const b = e.getBoundingClientRect();
-  return { where: (e.closest("[class]:not(.sbadge)") || e).className.split(" ")[0], square: s.borderRadius === "28%" && Math.abs(e.offsetWidth - e.offsetHeight) < 0.5 };
+  return { where: (e.closest("[class]:not(.sbadge)") || e).className.split(" ")[0], square: s.borderRadius === "28%" && Math.abs(e.offsetWidth - e.offsetHeight) < 0.5, outlined: getComputedStyle(e, "::after").borderTopWidth === "1px" };
 }));
 
 for (const [label, size] of [["wide", { width: 1400, height: 900 }], ["phone", { width: 393, height: 852, phone: true }]]) {
@@ -204,7 +204,7 @@ for (const [label, size] of [["wide", { width: 1400, height: 900 }], ["phone", {
     const { ctx, page, errors } = await openSpaces(browser, { ...size, count: 3 });
     try {
       const seen = [];
-      const look = async () => { const s = await chipShapes(page); seen.push(...s); assert.deepEqual(s.filter((x) => !x.square), [], "space chips that are not rounded squares"); };
+      const look = async () => { const s = await chipShapes(page); seen.push(...s); assert.deepEqual(s.filter((x) => !x.square), [], "space chips that are not rounded squares"); assert.deepEqual(s.filter((x) => !x.outlined), [], "space chips without an outline"); };
       await look();
       await inBoard(page, (r) => (r.querySelector(".rail .space") || r.querySelector(".p99-bar-space")).click());
       await page.waitForFunction(() => !!document.querySelector("p99-root.app-board").shadowRoot.querySelector('.plist .prow[data-value="lab"]'));

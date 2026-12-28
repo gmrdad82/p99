@@ -24,6 +24,7 @@ html, body { overflow-x: clip; overscroll-behavior-x: none; }
 .front .front-space:focus-visible { background-image: none; }
 .front-space:active { transform: scale(0.99); }
 .front-badge { position: relative; flex: none; display: grid; place-items: center; width: calc(36*var(--u)); height: calc(36*var(--u)); color: #fff; font: 700 calc(14*var(--u))/1 var(--p99-font-text); white-space: nowrap; }
+.front-badge::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--d-edge); border-radius: inherit; pointer-events: none; }
 .front-badge .ml { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: currentColor; text-rendering: geometricPrecision; pointer-events: none; }
 @container (max-width: 14rem) { .front-space { grid-template-columns: auto minmax(0, 1fr); } .front-space-state { grid-column: 2; justify-self: start; } }
 .front-space-name { display: grid; gap: calc(3*var(--u)); min-width: 0; }

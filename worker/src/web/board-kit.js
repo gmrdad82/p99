@@ -714,6 +714,7 @@ svg.i{flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:ro
 .rrow .dot[data-pic],.prow .dot[data-pic],.pdot[data-pic]{width:calc(20*var(--u));height:calc(20*var(--u));margin:0;border-radius:50%;background:var(--pic) center/cover}
 .chip-p[data-pic]::before{content:"";display:inline-block;width:calc(14*var(--u));height:calc(14*var(--u));margin:0 calc(4*var(--u)) 0 calc(-4*var(--u));border-radius:50%;vertical-align:calc(-3*var(--u));background:var(--pic) center/cover}
 .sbadge,.spot .pi,.sfan i{position:relative;line-height:1;letter-spacing:0;white-space:nowrap}
+.sbadge::after,.sfan i::after{content:"";position:absolute;inset:0;border:1px solid var(--d-edge);border-radius:inherit;pointer-events:none}
 .ml{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:currentColor;text-rendering:geometricPrecision;pointer-events:none}
 ${FAN_CSS(EASE)}
 .pill{flex:none;display:inline-block;min-width:calc(22*var(--u));text-align:center;padding:0 calc(7*var(--u));border-radius:var(--d-r-chip);font-size:calc(12*var(--u));font-weight:600;line-height:calc(22*var(--u));background:color-mix(in srgb,var(--d-soft) 13%,transparent);color:var(--d-soft);font-variant-numeric:tabular-nums}
