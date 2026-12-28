@@ -100,11 +100,11 @@ Item {
     }
 
     component Said: Text {
-        property string source: ""
+        property string typed: ""
         property real spread: 1.25
-        readonly property string drawn: Md.inline(source, md.colours)
+        readonly property string drawn: Md.inline(typed, md.colours)
         readonly property bool carded: drawn.indexOf("\uf7a1") >= 0
-        readonly property var cards: carded ? Md.drawn(source, md.colours) : []
+        readonly property var cards: carded ? Md.drawn(typed, md.colours) : []
         text: carded ? Md.rich(drawn, md.colours, spread) : drawn
         textFormat: carded ? Text.RichText : Text.StyledText
         lineHeight: spread
@@ -235,7 +235,7 @@ Item {
             readonly property var b: parent && parent.b ? parent.b : ({ text: "", mark: "", level: 4 })
             function leaves() { return [{ item: para }] }
             width: parent ? parent.width : 0
-            source: b.text
+            typed: b.text
         }
     }
 
@@ -246,7 +246,7 @@ Item {
             readonly property var b: parent && parent.b ? parent.b : ({ text: "", mark: "", level: 4 })
             function leaves() { return [{ item: heading }] }
             width: parent ? parent.width : 0
-            source: b.text
+            typed: b.text
             spread: 1
             font.weight: Font.DemiBold
             font.pixelSize: b.level <= 1 ? md.size + 6 : b.level === 2 ? md.size + 3 : md.size
@@ -275,7 +275,7 @@ Item {
                 id: words
                 x: 32
                 width: parent.width - 32
-                source: b.text
+                typed: b.text
             }
         }
     }
@@ -356,7 +356,7 @@ Item {
                                     required property int index
                                     width: table.cell
                                     padding: 8
-                                    source: line.modelData[index] || ""
+                                    typed: line.modelData[index] || ""
                                     spread: 1
                                     horizontalAlignment: table.b.align[index] === "right" ? Text.AlignRight : table.b.align[index] === "center" ? Text.AlignHCenter : Text.AlignLeft
                                     color: Theme.ink
@@ -383,7 +383,7 @@ Item {
                 id: quoteText
                 x: 14
                 width: parent.width - 14
-                source: b.text
+                typed: b.text
                 color: Theme.soft
             }
         }

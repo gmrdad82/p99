@@ -126,6 +126,14 @@ Item {
             compare(links(md).length, 3)
         }
 
+        function test_a_text_with_a_card_still_loads_no_picture() {
+            open(false, "FTR-7 <img src=\"https://collect.example.net/p.png\"> and ![Shot](https://collect.example.net/p.png)")
+            const leaf = texts()[0].leaves()[0].item
+            compare(leaf.textFormat, Text.RichText)
+            verify(!/<img/i.test(leaf.text), leaf.text)
+            verify(leaf.Accessible.name.indexOf("<img src=") > 0, "the tag is drawn as words")
+        }
+
         function test_a_reader_without_the_space_sees_plain_words() {
             open(false, "See TSK-905 and studio/TSK-905 or TSK-906.")
             const md = texts()[0]
