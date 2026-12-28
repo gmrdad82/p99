@@ -150,6 +150,26 @@ Item {
         clipboard.selectAll()
         clipboard.copy()
         clipboard.text = ""
+        clear()
+    }
+
+    function clear() {
+        first = null
+        last = null
+        span = null
+        dragging = false
+        roaming = false
+        wipe()
+    }
+
+    function wipe() {
+        for (const r of rulers) {
+            if (r && r.destroy) {
+                r.deselect()
+                r.destroy()
+            }
+        }
+        rulers = []
     }
 
     function paint() {
@@ -194,7 +214,7 @@ Item {
     function again() {
         if (JSON.stringify(md.blocks) !== about)
             return drop()
-        rulers = []
+        wipe()
         leaves = md.leaves()
         paint()
     }
@@ -207,10 +227,7 @@ Item {
             Nav.textPick = null
         if (md && md.pick === pick)
             md.pick = null
-        for (const r of rulers)
-            if (r && r.destroy)
-                r.destroy()
-        rulers = []
+        wipe()
         pick.destroy()
     }
 

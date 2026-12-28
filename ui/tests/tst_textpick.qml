@@ -168,6 +168,28 @@ Item {
             tryVerify(() => Nav.textPick === null, 1000)
         }
 
+        function marked(item) {
+            let sum = item.persistentSelection === true && item.selectedText.length > 0 ? 1 : 0
+            for (const kid of item.children)
+                sum += marked(kid)
+            return sum
+        }
+
+        function test_no_mark_stays_on_the_text_after_copy_even_when_the_card_was_read_again() {
+            open(true)
+            const md = comment("Reproduced.")
+            show(md)
+            press(middle(md, "discount"))
+            compare(marked(md), 1)
+            Nav.textPick.again()
+            tryCompare(Nav.textPick, "any", true)
+            wait(20)
+            compare(marked(md), 1)
+            tap(centre(named("pick-copy")))
+            tryVerify(() => marked(md) === 0, 1000)
+            compare(pasting(), "discount")
+        }
+
         function test_the_handles_stretch_the_pick_over_the_paragraphs() {
             open(true)
             const md = texts()[0]
@@ -310,7 +332,9 @@ Item {
             verify(!named("pick-start") && !named("pick-copy"), "no handles for the mouse")
             keyClick(Qt.Key_C, Qt.ControlModifier)
             compare(pasting(), "leaves the old total on screen.\n\nSteps\n1. Add the winter")
-            verify(Nav.textPick.any, "the pick stays after a copy")
+            verify(!Nav.textPick.any, "a copy lets the text go")
+            keyClick(Qt.Key_A, Qt.ControlModifier)
+            verify(Nav.textPick.whole, "Ctrl+A still works after a copy")
         }
 
         function test_a_double_click_takes_a_word_and_ctrl_a_the_whole_text() {
