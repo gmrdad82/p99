@@ -33,6 +33,7 @@ Item {
             Nav.projectSheet = false
             Theme.touch = false
             Theme.mode = "system"
+            Theme.shade = Theme.dark ? 1 : 0
         }
 
         function listOf(n) {
@@ -105,6 +106,23 @@ Item {
                 const nub = findChild(fan, "fan-more")
                 const text = findChild(nub, "fan-more-text")
                 verify(text.x >= 0 && text.x + text.width <= nub.width + 0.5, "the count fits its nub")
+            }
+        }
+
+        function test_every_logo_has_an_outline_of_the_theme_data() {
+            return [{ tag: "dark" }, { tag: "light" }]
+        }
+
+        function test_every_logo_has_an_outline_of_the_theme(d) {
+            Theme.mode = d.tag
+            Theme.shade = Theme.dark ? 1 : 0
+            compare(Theme.shade, d.tag === "dark" ? 1 : 0)
+            const fan = createTemporaryObject(fanComponent, top, { model: listOf(3), size: 36 })
+            for (const chip of chips(fan)) {
+                const line = findChild(chip, "space-outline")
+                verify(line.visible && line.border.width === 1, "one line")
+                compare(String(line.border.color), String(Theme.edge))
+                compare([line.width, line.radius], [line.parent.width, line.parent.radius])
             }
         }
 
