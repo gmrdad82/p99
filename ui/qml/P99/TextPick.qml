@@ -1,5 +1,6 @@
 import QtQuick
 import P99
+import "Markdown.js" as Md
 
 Item {
     id: pick
@@ -138,7 +139,7 @@ Item {
         for (let i = from.leaf; i <= to.leaf; ++i) {
             const r = rulerOf(i)
             const a = i === from.leaf ? from.at : 0
-            const text = r.getText(a, i === to.leaf ? to.at : r.length)
+            const text = Md.written(r.getText(0, r.length), a, i === to.leaf ? to.at : r.length, leaves[i].item.cards)
             const signed = a === 0 && (from.leaf !== to.leaf || whole)
             out += (i > from.leaf ? leaves[i].lead : "") + (signed ? leaves[i].sign : "") + text
         }
@@ -285,7 +286,7 @@ Item {
             y: leaf.topPadding
             width: leaf.width - leaf.leftPadding - leaf.rightPadding
             textFormat: plain ? TextEdit.PlainText : TextEdit.RichText
-            text: plain ? leaf.text : "<p style=\"margin:0;line-height:" + Math.round(leaf.lineHeight * 100) + "%\">" + leaf.text.replace(/<(?!\/?[bi]>)[^>]*>/g, "") + "</p>"
+            text: plain ? leaf.text : "<p style=\"margin:0;line-height:" + Math.round(leaf.lineHeight * 100) + "%\">" + Md.ruled(leaf.drawn) + "</p>"
             font: leaf.font
             wrapMode: leaf.wrapMode
             horizontalAlignment: leaf.horizontalAlignment

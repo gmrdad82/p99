@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+import os
+import subprocess
+import tempfile
+from PIL import Image
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.svgLib import SVGPath
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+os.makedirs('tmp', exist_ok=True)
+scratch = tempfile.TemporaryDirectory(dir='tmp')
+im = Image.open('ui/qml/P99/marks/p99-icon-round.png').convert('RGBA')
+UP = 10
+g = im.convert('RGB').split()[0].resize((256*UP, 256*UP), Image.LANCZOS)
+a = im.split()[3].resize((256*UP, 256*UP), Image.LANCZOS)
+
+
+def trace(img, name):
+    img.convert('1', dither=0).save(f'{scratch.name}/{name}.pbm')
+    subprocess.run(['potrace', '-b', 'svg', '-a', '1.0', '-O', '0.6', '-t', '40', '-o', f'{scratch.name}/{name}.svg', f'{scratch.name}/{name}.pbm'], check=True)
+    return SVGPath(f'{scratch.name}/{name}.svg')
+
+
+mid = (17 + 242) // 2
+letters = trace(g.point(lambda v: 0 if v > mid else 255), 'letters')
+shape = trace(a.point(lambda v: 0 if v > 127 else 255), 'shape')
+SIZE, DROP, GAP, HALF = 1030, 165, 250, 640
+
+
+def glyph(path, left):
+    pen = TTGlyphPen(None)
+    q = Cu2QuPen(pen, 1.0, reverse_direction=True)
+    s = SIZE / 25600
+    path.draw(TransformPen(q, (s, 0, 0, s, left, -DROP)))
+    return pen.glyph()
+
+
+pen = TTGlyphPen(None)
+fb = FontBuilder(1000, isTTF=True)
+fb.setupGlyphOrder(['.notdef', 'ground', 'letters', 'joiner'])
+fb.setupCharacterMap({0xF7A1: 'ground', 0xF7A2: 'letters', 0x2060: 'joiner'})
+fb.setupGlyf({'.notdef': pen.glyph(), 'ground': glyph(shape, 0), 'letters': glyph(letters, -HALF), 'joiner': TTGlyphPen(None).glyph()})
+fb.setupHorizontalMetrics({'.notdef': (0, 0), 'ground': (HALF, 0), 'letters': (SIZE + GAP - HALF, 0), 'joiner': (0, 0)})
+glyf = fb.font['glyf']
+for n in ('ground', 'letters'):
+    m = fb.font['hmtx'][n]; fb.font['hmtx'][n] = (m[0], glyf[n].xMin)
+fb.setupHorizontalHeader(ascent=SIZE - DROP, descent=-DROP)
+fb.setupNameTable({'familyName': 'P99 Mark', 'styleName': 'Bold', 'fullName': 'P99 Mark Bold', 'psName': 'P99Mark-Bold', 'version': 'Version 1.0'})
+fb.setupOS2(sTypoAscender=SIZE - DROP, sTypoDescender=-DROP, sTypoLineGap=0, usWinAscent=SIZE - DROP, usWinDescent=DROP, usWeightClass=700, fsSelection=0x20, ulUnicodeRange1=1, ulUnicodeRange2=1 << 28, ulCodePageRange1=1)
+fb.setupPost()
+fb.font['head'].macStyle = 1
+fb.font['head'].created = fb.font['head'].modified = 0
+fb.font.recalcTimestamp = False
+fb.save('ui/qml/P99/fonts/mark.ttf')

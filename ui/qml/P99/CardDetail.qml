@@ -678,6 +678,7 @@ Rectangle {
                 width: parent.width
                 view: scroller
                 sites: detail.card ? detail.card.reporterAgent : false
+                space: Backend.openSpace
                 blocks: detail.card ? detail.card.blocks : []
             }
 
@@ -908,6 +909,7 @@ Rectangle {
                             size: Theme.body
                             view: scroller
                             sites: entry.model.agent
+                            space: Backend.openSpace
                             blocks: entry.model.type === "comment" ? JSON.parse(entry.model.blocks) : []
                             files: held.files
                             onFileAsked: id => Backend.openAttachment(id, held.beside)

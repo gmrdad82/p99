@@ -1,6 +1,7 @@
 import QtQuick
 import "FixtureData.js" as Fx
 import "Agents.js" as Agents
+import "Markdown.js" as Md
 
 QtObject {
     id: fx
@@ -629,6 +630,19 @@ QtObject {
             if (String(a.code || "").trim().length < 6)
                 fail("Invalid", "A P99 code is the long code from your invite.")
             return { slug: s.slug, name: s.name, tint: s.tint, me: s.me, sync: "live", read_at: stamp() }
+        }
+        case "cardLinks": {
+            const out = []
+            for (const written of a.written) {
+                const link = Md.cardOf(written), parts = written.split("/")
+                const named = link ? link.space : parts.length > 1 ? parts[0] : ""
+                const key = link ? link.key : parts[parts.length - 1]
+                const held = state.cards.filter(c => c.key === key && state.joined.indexOf(c.space) >= 0 && (!named || c.space === named))
+                const own = held.find(c => c.space === a.space) || (held.length === 1 && (named || !link) ? held[0] : null)
+                if (own)
+                    out.push({ written: written, space: own.space, handle: own.space, key: own.key, title: own.title })
+            }
+            return out
         }
         case "card": {
             if (coming.indexOf(a.key) >= 0)

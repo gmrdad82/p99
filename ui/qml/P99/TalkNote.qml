@@ -60,6 +60,7 @@ Item {
         size: note.plan ? Theme.body : Theme.body - 1
         tone: note.plan ? "ink" : "soft"
         sites: true
+        space: Backend.openSpace
         view: note.view
         blocks: note.said.blocks || []
         files: held.files

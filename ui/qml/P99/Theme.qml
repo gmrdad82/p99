@@ -22,6 +22,7 @@ QtObject {
     property FontLoader fontBold: FontLoader { source: "fonts/sans-bold.ttf" }
     property FontLoader fontItalic: FontLoader { source: "fonts/sans-italic.ttf" }
     property FontLoader fontCode: FontLoader { source: "fonts/mono.ttf" }
+    property FontLoader fontMark: FontLoader { source: "fonts/mark.ttf" }
 
     property string font: "default"
     property string codeFont: "jetbrains-mono"

@@ -103,6 +103,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Lane, assignee, due (clear inside the pill) | meta rows | done |
 | Mark note | under the meta rows | done |
 | Markdown, tables included | `MdView` | done |
+| A card's key in a text (`BUG-12`, `lab/BUG-12`, a link to a card) is a link with the P99 mark: a tap or a click opens that card here, Back returns; plain text when you can't open it. The copy gives what was written | `MdView`, `Markdown.js`, `tst_cardlinks.qml`; `markdown.js` and `panel.js` on the web board | done |
 | Select and copy the text of a description or a comment: on a phone or tablet press and hold a word, pull the two handles over any paragraphs, Copy or Select all, a copy, a tap elsewhere or Back lets go; on a computer drag, double click, `Ctrl`+`A` and `Ctrl`+`C` (`⌘` on a Mac), and the copy lets go. The copy is plain text with its list signs and line breaks | `MdView`, `TextPick.qml`, `tst_textpick.qml`; the web board uses the browser's own | done |
 | Comments and changes, replies, reactions, mentions | | done |
 | A voice note: the microphone beside the paperclip records and stops, then play, discard or send; the arrow sends at once; five minutes at most; a player with its length in the discussion (`Voices.qml`, `VoiceRow.qml`, `VoicePlayer.qml`) | the comment box, the discussion | done |
