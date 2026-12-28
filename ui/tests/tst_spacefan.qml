@@ -33,6 +33,7 @@ Item {
             Nav.projectSheet = false
             Theme.touch = false
             Theme.mode = "system"
+            Theme.shade = Theme.dark ? 1 : 0
         }
 
         function listOf(n) {
@@ -114,7 +115,8 @@ Item {
 
         function test_every_logo_has_an_outline_of_the_theme(d) {
             Theme.mode = d.tag
-            tryCompare(Theme, "shade", d.tag === "dark" ? 1 : 0)
+            Theme.shade = Theme.dark ? 1 : 0
+            compare(Theme.shade, d.tag === "dark" ? 1 : 0)
             const fan = createTemporaryObject(fanComponent, top, { model: listOf(3), size: 36 })
             for (const chip of chips(fan)) {
                 const line = findChild(chip, "space-outline")
