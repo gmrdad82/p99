@@ -21,12 +21,14 @@ Item {
 
         function init() {
             Theme.still = false
+            Stage.keepsInSoftware = true
             Stage.state = Qt.ApplicationActive
         }
 
         function cleanup() {
             Carry.cancel()
             Stage.keeps = true
+            Stage.keepsInSoftware = false
             Stage.state = Qt.binding(() => Qt.application.state)
             Theme.still = true
             Nav.view = "board"

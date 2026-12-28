@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const LANES: [&str; 5] = ["linux", "macos", "web", "android", "ios"];
+const LANES: [&str; 6] = ["linux", "macos", "windows", "web", "android", "ios"];
 const DRAFT_ANDROID_CODE: u64 = 1_008_001;
 const SHIPPED_IOS_BUILD: u64 = 6;
 const INTERNAL: &str = "1.0.0";
@@ -100,6 +100,9 @@ fn every_lane_has_one_version_in_the_lanes_file_and_the_build_reports_it() {
     if cfg!(target_os = "macos") {
         assert_eq!(p99_core::lane::NAME, "macos");
     }
+    if cfg!(windows) {
+        assert_eq!(p99_core::lane::NAME, "windows");
+    }
 }
 
 #[test]
@@ -147,6 +150,7 @@ fn the_cargo_version_is_internal_and_nothing_a_person_sees_reads_it() {
         "ui/package/linux/package",
         "ui/package/macos/package",
         "ui/package/macos/remote",
+        "ui/package/windows/package",
         "ui/package/sign",
     ] {
         assert!(
@@ -160,7 +164,7 @@ fn the_cargo_version_is_internal_and_nothing_a_person_sees_reads_it() {
 fn each_package_and_the_app_build_read_their_own_lane() {
     let cmake = read("ui/CMakeLists.txt");
     assert!(cmake.contains("package/version ${P99_LANE}"));
-    for name in ["android", "ios", "macos", "linux"] {
+    for name in ["android", "ios", "macos", "windows", "linux"] {
         assert!(cmake.contains(&format!("set(P99_LANE {name})")), "{name}");
     }
     let app = read("ui/qml/P99/CMakeLists.txt");
@@ -177,6 +181,7 @@ fn each_package_and_the_app_build_read_their_own_lane() {
         ("ui/package/linux/package", "linux"),
         ("ui/package/macos/package", "macos"),
         ("ui/package/macos/remote", "macos"),
+        ("ui/package/windows/package", "windows"),
         ("ui/package/android/package", "android"),
         ("ui/package/android/bundle", "android"),
         ("ui/package/ios/store", "ios"),
@@ -210,6 +215,7 @@ fn the_changelog_has_a_section_for_every_lane_at_its_version() {
     for (name, heading) in [
         ("linux", "Linux"),
         ("macos", "macOS"),
+        ("windows", "Windows"),
         ("web", "Web"),
         ("android", "Android"),
         ("ios", "iOS"),
@@ -289,7 +295,7 @@ fn the_next_ios_build_is_above_every_upload_and_the_store_never_goes_below_it() 
     assert!(refused("ios", &file));
     fs::write(&file, "ios = 1.0\nios-build = 0\n").unwrap();
     assert!(refused("ios", &file));
-    for name in ["linux", "macos", "web"] {
+    for name in ["linux", "macos", "windows", "web"] {
         fs::write(&file, format!("{name} = 1.0.1.1\n")).unwrap();
         assert!(refused(name, &file), "{name}");
         fs::write(&file, format!("{name} = 1.2\n")).unwrap();

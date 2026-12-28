@@ -5,9 +5,9 @@ ui="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export SCCACHE_SERVER_PORT="${SCCACHE_SERVER_PORT:-4233}"
 platform="${1:-}"
 case "$platform" in
-  linux|macos|android) ;;
+  linux|macos|windows|android) ;;
   android-bundle) shift; exec "$ui/package/android/bundle" "$@" ;;
-  *) echo "usage: ui/bin/package linux|macos|android|android-bundle [abi...]" >&2; exit 2 ;;
+  *) echo "usage: ui/bin/package linux|macos|windows|android|android-bundle [abi...]" >&2; exit 2 ;;
 esac
 shift
 exec "$ui/package/$platform/package" "$@"

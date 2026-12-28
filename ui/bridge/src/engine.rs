@@ -703,7 +703,9 @@ impl CoreEngine {
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             "restartToUpdate" => {
                 let version = core.apply_staged_update().map_err(failure)?;
-                relaunch(&text(&args, "view"))?;
+                if !cfg!(windows) || version.is_none() {
+                    relaunch(&text(&args, "view"))?;
+                }
                 out(json!({ "version": version }))
             }
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -763,8 +765,10 @@ impl CoreEngine {
 
     pub fn apply_staged(&self) {
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
-        if let Err(why) = self.core.apply_staged_update() {
-            eprintln!("p99-app: {}", why.message);
+        match self.core.apply_staged_update() {
+            Ok(Some(_)) if cfg!(windows) => std::process::exit(0),
+            Ok(_) => {}
+            Err(why) => eprintln!("p99-app: {}", why.message),
         }
     }
 

@@ -1,0 +1,6 @@
+platforms/qwindows.dll
+platforms/qoffscreen.dll
+multimedia/ffmpegmediaplugin.dll
+imageformats/qjpeg.dll
+imageformats/qgif.dll
+imageformats/qsvg.dll

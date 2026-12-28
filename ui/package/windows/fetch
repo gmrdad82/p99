@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+kit="${P99_WINDOWS_KIT:-$HOME/.local/opt/p99-windows}"
+list="${P99_WINDOWS_DOWNLOADS:-$here/downloads.txt}"
+QT=6.12.1
+fail() { printf 'fetch windows: %s\n' "$1" >&2; exit 1; }
+
+offline=''
+only=''
+case "${1:-}" in
+  '') ;;
+  --offline) offline=1 ;;
+  --offline-only) offline=1; only=" ${*:2} " ;;
+  *) echo 'usage: ui/package/windows/fetch [--offline | --offline-only <name>...]' >&2; exit 2 ;;
+esac
+for tool in curl bsdtar sha256sum; do
+  command -v "$tool" >/dev/null || fail "$tool is needed"
+done
+mkdir -p "$kit/downloads"
+[ -z "$(find "$kit/downloads" -maxdepth 1 -name '*.part')" ] || find "$kit/downloads" -maxdepth 1 -name '*.part' -delete
+
+checked() {
+  local file=$1 sum=$2 bytes=$3
+  [ "$(stat -c %s "$file")" = "$bytes" ] || return 1
+  [ "$(sha256sum "$file" | cut -d ' ' -f 1)" = "$sum" ]
+}
+
+while read -r name sum bytes url; do
+  case "$name" in ''|'#'*) continue ;; esac
+  [ -z "$only" ] || [[ "$only" == *" $name "* ]] || continue
+  file="$kit/downloads/$name"
+  if [ ! -f "$file" ]; then
+    [ -z "$offline" ] || fail "$name is not in $kit/downloads: $url ($bytes bytes)"
+    printf '  %s, %s MB\n' "$name" "$(( (bytes + 524288) / 1048576 ))"
+    curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 540 -o "$file.part" "$url" || fail "the download of $url failed"
+    checked "$file.part" "$sum" "$bytes" || fail "$url is not the pinned file ($bytes bytes, sha256 $sum); it was not kept"
+    mv "$file.part" "$file"
+  fi
+  checked "$file" "$sum" "$bytes" || fail "$file is not the pinned file ($bytes bytes, sha256 $sum); remove it and run this again"
+  case "$name" in
+    runtime.7z) into="$kit/qt/$QT/bin" ;;
+    *.7z) into="$kit/qt/$QT" ;;
+    *.deb) into="$kit/mingw" ;;
+    *.tar.gz) into="$kit/${name%.tar.gz}" ;;
+    *) into="$kit" ;;
+  esac
+  [ "$(cat "$kit/downloads/$name.unpacked" 2>/dev/null)" != "$sum" ] || continue
+  mkdir -p "$into"
+  case "$name" in
+    *.deb) bsdtar -xOf "$file" 'data.tar.*' | bsdtar -xf - -C "$into" ;;
+    *.tar.gz) bsdtar -xf "$file" --strip-components 1 -C "$into" ;;
+    *) bsdtar -xf "$file" -C "$into" ;;
+  esac || fail "$file does not unpack"
+  case "$name" in
+    g*.deb) grep -rlZ --binary-files=text '/usr/bin/x86_64-w64-mingw32-[al][sd]' "$kit/mingw/usr/bin" "$kit/mingw/usr/lib/gcc" \
+      | LC_ALL=C xargs -0r sed -i 's#/usr/bin/\(x86_64-w64-mingw32-\)\(as\|ld\)#/usr/p99/\1\2#g' ;;
+  esac
+  printf '%s\n' "$sum" >"$kit/downloads/$name.unpacked"
+done <"$list"
+[ -n "$only" ] || [ -f "$kit/qt/$QT/bin/Qt6Core.dll" ] || fail "the Qt archives hold no bin/Qt6Core.dll"
+printf '%s\n' "$kit"

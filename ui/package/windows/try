@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fail() { printf 'try windows: %s\n' "$1" >&2; exit 1; }
+[ $# -eq 3 ] || { echo 'usage: ui/package/windows/try <P99-X.Y.Z-setup.exe> <X.Y.Z> <work folder>' >&2; exit 2; }
+setup=$(readlink -f "$1")
+version=$2
+[ -f "$setup" ] || fail "no installer at $1"
+mkdir -p "$3"
+own=$(cd "$3" && pwd)/$(date +%s)-$$
+windows() { printf 'Z:%s' "$1" | tr / '\\'; }
+run() { "$here/wine" "$own" "$@"; }
+
+run cmd /c exit 0 >/dev/null 2>&1 || fail 'Wine made no Windows folder'
+home=$(find "$own/prefix/drive_c/users" -mindepth 1 -maxdepth 1 -type d ! -name Public | head -1)
+[ -n "$home" ] || fail 'Wine made no person'
+installed="$home/AppData/Local/Programs/P99"
+link="$home/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/P99.lnk"
+user="$own/prefix/user.reg"
+
+run reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d null /f >/dev/null 2>&1 || fail 'Wine kept its screen driver'
+run "$(windows "$setup")" /S >"$own/install.log" 2>&1 || fail "the installer ended with $?; $own/install.log"
+for file in p99-app.exe p99.exe p99.ico uninstall.exe; do
+  [ -f "$installed/$file" ] || fail "the installer left no $file"
+done
+[ -f "$link" ] || fail 'there is no P99 in the Start menu'
+grep -q 'Classes\\\\p99\\\\shell\\\\open\\\\command' "$user" || fail 'p99:// links open nothing'
+grep -q 'Programs\\\\P99"$' "$user" || fail 'p99 is not on PATH'
+grep -q "\"DisplayVersion\"=\"$version\"" "$user" || fail "Windows does not list P99 $version"
+program='C:\users\'"${home##*/}"'\AppData\Local\Programs\P99'
+said=$(run "$program\\p99.exe" --version 2>/dev/null | tr -d '\r' | head -1)
+[ "$said" = "p99 $version (windows)" ] || fail "the installed p99 says '$said', not 'p99 $version (windows)'"
+run "$program\\p99.exe" --demo list >"$own/list.log" 2>&1 || fail "p99 --demo list ended with $?; $own/list.log"
+grep -q 'BUG-' "$own/list.log" || fail "p99 --demo list shows no card; $own/list.log"
+printf '  installs, and p99 answers\n'
+
+if [ -z "${P99_TRY_NO_APP:-}" ]; then
+  picture="$own/board.png"
+  printf '%s\r\n' 'set QT_QPA_PLATFORM=windows' 'set QT_QUICK_BACKEND=software' 'set QT_FORCE_STDERR_LOGGING=1' \
+    "\"$program\\p99-app.exe\" --demo \"shot=$(windows "$picture")\"" 'exit %errorlevel%' >"$own/app.bat"
+  run cmd /c "$(windows "$own/app.bat")" >"$own/app.log" 2>&1 \
+    || fail "the app ended with $?; $own/app.log"
+  [ -s "$picture" ] || fail "the app drew no picture; $own/app.log"
+  [ "$(magick identify -format '%k' "$picture")" -gt 64 ] || fail "the picture of the board is empty: $picture"
+  printf '  the app starts through qwindows.dll and draws the board: %s\n' "$picture"
+fi
+
+run "$(windows "$setup")" /S >"$own/again.log" 2>&1 || fail "installing over itself ended with $?; $own/again.log"
+[ "$(grep -o 'Programs\\\\P99' <<<"$(grep '^"PATH"=\|^"Path"=' "$user")" | wc -l)" = 1 ] || fail 'installing twice puts P99 on PATH twice'
+printf 'kept\n' >"$home/AppData/Local/kept.txt"
+run "$program\\uninstall.exe" /S "_?=$program" >"$own/uninstall.log" 2>&1 || fail "the uninstaller ended with $?; $own/uninstall.log"
+left=$(find "$installed" -type f ! -name uninstall.exe 2>/dev/null | head -3)
+[ -z "$left" ] || fail "the uninstaller left $left"
+[ ! -e "$link" ] || fail 'the uninstaller left the Start menu entry'
+! grep -q 'Classes\\\\p99\|Programs\\\\P99\|Uninstall\\\\P99' "$user" || fail 'the uninstaller left something in the registry'
+[ -f "$home/AppData/Local/kept.txt" ] || fail 'the uninstaller removed a file that is not its own'
+printf '  installs over itself and uninstalls clean\n'

@@ -27,7 +27,9 @@
 #include "pace.h"
 #endif
 
-#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS) && !defined(Q_OS_WIN)
+#if defined(Q_OS_WIN)
+#include <qt_windows.h>
+#elif !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
 #include <QtCore/QThread>
 #include <signal.h>
 #endif
@@ -45,7 +47,7 @@ namespace {
 
 void waitFor(int argc, char* argv[])
 {
-#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS) && !defined(Q_OS_WIN)
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     for (int i = 1; i < argc; ++i) {
         const QByteArray arg(argv[i]);
         if (!arg.startsWith("--after="))
@@ -54,8 +56,15 @@ void waitFor(int argc, char* argv[])
         const long pid = arg.mid(8).toLong(&ok);
         if (!ok || pid <= 1)
             return;
+#if defined(Q_OS_WIN)
+        if (HANDLE before = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid))) {
+            WaitForSingleObject(before, 15000);
+            CloseHandle(before);
+        }
+#else
         for (int tries = 0; tries < 150 && kill(static_cast<pid_t>(pid), 0) == 0; ++tries)
             QThread::msleep(100);
+#endif
         return;
     }
 #else
@@ -105,10 +114,14 @@ QString demoHome()
     const QByteArray set = qgetenv("P99_DEMO_HOME");
     if (!set.isEmpty())
         return QString::fromLocal8Bit(set);
+#if defined(Q_OS_WIN)
+    return qEnvironmentVariable("LOCALAPPDATA") + QStringLiteral("/p99-demo");
+#else
     QByteArray state = qgetenv("XDG_STATE_HOME");
     if (state.isEmpty())
         state = qgetenv("HOME") + "/.local/state";
     return QString::fromLocal8Bit(state) + QStringLiteral("/p99-demo");
+#endif
 }
 
 void enterDemoHome()
@@ -119,6 +132,10 @@ void enterDemoHome()
         { "XDG_DATA_HOME", "data" },
         { "XDG_CACHE_HOME", "cache" },
         { "XDG_STATE_HOME", "state" },
+#if defined(Q_OS_WIN)
+        { "APPDATA", "config" },
+        { "LOCALAPPDATA", "data" },
+#endif
     };
     for (const auto& pair : names) {
         const QString dir = home + QLatin1Char('/') + QLatin1String(pair[1]);
@@ -179,7 +196,11 @@ int main(int argc, char* argv[])
     }
 #endif
 #endif
+#if defined(Q_OS_WIN)
+    Instance instance(QStringLiteral("p99-app-") + qEnvironmentVariable("USERNAME"));
+#else
     Instance instance(QStringLiteral("p99-app-") + QString::fromLocal8Bit(qgetenv("USER")));
+#endif
     const bool lone = asked(argc, argv, "--demo", false) || asked(argc, argv, "shot=", true);
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     if (!lone) {

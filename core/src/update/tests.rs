@@ -220,7 +220,7 @@ fn release(name: &str, platform: &str, version: &str, fault: Fault) -> Release {
     );
     platform_entry["bundle"] = entry(
         &feed,
-        &format!("{APP}/{version}/windows-x86_64/P99-{version}-setup.exe"),
+        &format!("{APP}/windows/{version}/P99-{version}-setup.exe"),
         script("installer-ran"),
         wrong,
     );
@@ -792,6 +792,23 @@ fn a_windows_installer_is_run_silently_once_at_start() {
     }
     assert_eq!(fs::read_to_string(&ran).unwrap(), "/S\n");
     assert_eq!(apply_staged_at_start(&r.source).unwrap(), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_windows_installer_the_app_starts_opens_it_again() {
+    let mut r = release("windows-app", "windows-x86_64", NEWER, Fault::None);
+    r.source.exe = Some(r.source.root.clone().unwrap().join("p99-app.exe"));
+    download_and_stage(&r.source).unwrap();
+    apply_staged_at_start(&r.source).unwrap();
+    let ran = r.source.staging.join(NEWER).join("installer-ran");
+    for _ in 0..100 {
+        if ran.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(fs::read_to_string(&ran).unwrap(), "/S /OPEN\n");
 }
 
 #[test]

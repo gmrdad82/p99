@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+kit="${P99_WINDOWS_KIT:-$HOME/.local/opt/p99-windows}"
+fail() { printf 'installer: %s\n' "$1" >&2; exit 1; }
+
+[ $# -eq 4 ] || { echo 'usage: ui/package/windows/installer <X.Y.Z> <stage> <work folder> <P99-X.Y.Z-setup.exe>' >&2; exit 2; }
+version=$1
+stage=$(cd "$2" && pwd)
+mkdir -p "$3"
+work=$(cd "$3" && pwd)
+out=$4
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$version is not X.Y.Z"
+makensis="$kit/nsis-3.13/makensis.exe"
+[ -f "$makensis" ] || fail "no NSIS at $makensis; run ui/package/windows/fetch"
+for file in p99-app.exe p99.exe p99.ico; do
+  [ -f "$stage/$file" ] || fail "$stage/$file is missing"
+done
+case "$stage$work" in *[\"\$\'\`]*) fail 'this folder has a character NSIS cannot take in a path' ;; esac
+odd=$(cd "$stage" && find . ! -type f ! -type d | head -1)
+[ -z "$odd" ] || fail "$odd in $stage is not a plain file"
+twin=$(cd "$stage" && find . -type f | tr '[:upper:]' '[:lower:]' | LC_ALL=C sort | uniq -d | head -1)
+[ -z "$twin" ] || fail "$twin is there twice once case is ignored, as Windows does"
+
+windows() { printf 'Z:%s' "$1" | tr / '\\'; }
+lists="$work/lists"
+mkdir -p "$lists"
+{
+  (cd "$stage" && find . -type f ! -name p99.exe | sed 's|^\./||' | LC_ALL=C sort) | tr / '\\' | awk '{ print "  Delete \"$INSTDIR\\" $0 "\"" }'
+  (cd "$stage" && find . -mindepth 1 -type d | sed 's|^\./||' | LC_ALL=C sort -r) | tr / '\\' | awk '{ print "  RMDir \"$INSTDIR\\" $0 "\"" }'
+} >"$lists/uninstall.nsh"
+cp "$here/setup.nsi" "$here/shortcut-id.nsh" "$work/"
+made="$work/setup-made.exe"
+rm -f "$made"
+P99_WINE_LIMIT=580 "$here/wine" "$work/wine" "$(windows "$makensis")" /V2 /INPUTCHARSET UTF8 "/DVERSION=$version" \
+  "/DSRC=$(windows "$stage")" "/DLISTS=$(windows "$lists")" "/DOUT=$(windows "$made")" "$(windows "$work/setup.nsi")" \
+  >"$work/makensis.log" 2>&1 || { tail -30 "$work/makensis.log"; fail "makensis failed; $work/makensis.log"; }
+[ -s "$made" ] || fail "makensis made nothing; $work/makensis.log"
+mkdir -p "$(dirname "$out")"
+mv "$made" "$out"
+printf '%s\n' "$out"

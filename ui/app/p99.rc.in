@@ -1,0 +1,29 @@
+#include <winver.h>
+
+1 ICON "@P99_WINDOWS_ICON@"
+
+1 VERSIONINFO
+FILEVERSION @P99_WINDOWS_VERSION@
+PRODUCTVERSION @P99_WINDOWS_VERSION@
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "PITO MD"
+            VALUE "FileDescription", "P99"
+            VALUE "FileVersion", "@P99_APP_VERSION@"
+            VALUE "InternalName", "p99-app"
+            VALUE "LegalCopyright", "MIT License"
+            VALUE "OriginalFilename", "p99-app.exe"
+            VALUE "ProductName", "P99"
+            VALUE "ProductVersion", "@P99_APP_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

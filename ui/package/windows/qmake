@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[ $# -eq 3 ] || { echo 'usage: ui/package/windows/qmake <host qmake> <Qt for Windows> <folder>' >&2; exit 2; }
+host=$(readlink -f "$1")
+qt=$2
+into=$3
+asked() { "$host" -query "$1"; }
+mkdir -p "$into"
+cat >"$into/target_qt.conf" <<EOF
+[Paths]
+Prefix=$qt
+Headers=include
+Libraries=lib
+Binaries=bin
+LibraryExecutables=bin
+Plugins=plugins
+QmlImports=qml
+ArchData=.
+Data=.
+HostPrefix=$(asked QT_HOST_PREFIX)
+HostBinaries=$(asked QT_HOST_BINS)
+HostLibraryExecutables=$(asked QT_HOST_LIBEXECS)
+HostLibraries=$(asked QT_HOST_LIBS)
+HostData=$(asked QT_HOST_DATA)
+TargetSpec=win32-g++
+HostSpec=linux-g++
+EOF
+cat >"$into/qmake" <<EOF
+#!/bin/sh
+exec '$host' -qtconf '$into/target_qt.conf' "\$@"
+EOF
+chmod 755 "$into/qmake"
+printf '%s\n' "$into/qmake"

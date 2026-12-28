@@ -231,6 +231,11 @@ mod tests {
             assert!(
                 plist.contains("<key>CFBundleURLSchemes</key><array><string>p99</string></array>")
             );
+            let setup = std::fs::read_to_string(package.join("windows/setup.nsi")).unwrap();
+            assert!(setup.contains(&format!("!define AUMID \"{WINDOWS_ID}\"\n")));
+            assert!(setup.contains("!define SCHEME \"Software\\Classes\\p99\"\n"));
+            assert!(setup.contains("\"URL Protocol\""));
+            assert!(setup.contains("RequestExecutionLevel user"));
         }
     }
 }

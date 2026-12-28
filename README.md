@@ -31,7 +31,7 @@ P99 is open source under the MIT licence. There is no price, tier or key: every 
 | macOS (Apple silicon, macOS 26 or newer) | P99.app from its disk image, signed and notarized. It carries `p99` and updates itself. |
 | Android (15 or newer) | The debug-signed APK of a release, or build it yourself (`ui/bin/package android`). Not on Google Play yet. |
 | iPhone and iPad (iOS 26 or newer) | Build it yourself on a Mac with your own Apple developer account (`ui/package/README.md`). Not on the App Store yet. |
-| Windows | No app package; `p99` builds from source. |
+| Windows (10 or 11, 64-bit) | The app, `p99` and its agent skill in one installer, for you alone, with no administrator. It is not signed, so Windows says its publisher is unknown. It updates itself. |
 | A browser | The web board of each space. |
 
 ## Quick start

@@ -1,6 +1,20 @@
 # Changelog
 
-All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
+All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Windows (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
+
+## Windows 1.7.60
+
+- P99 comes to Windows 10 and 11: one installer with the app, the `p99` command and the P99 skill for your agents. It installs for you alone and asks for no administrator.
+- P99 opens from the Start menu, `p99://` links open in it, and it updates itself.
+- The installer is not signed yet, so Windows says its publisher is unknown: choose More info, then Run anyway.
+
+## Linux 1.7.60
+
+- On a computer that draws without a graphics card, the bar at the top keeps its own colour instead of turning black, and an open card has clean corners.
+
+## macOS 1.7.60
+
+- On a computer that draws without a graphics card, the bar at the top keeps its own colour instead of turning black, and an open card has clean corners.
 
 ## Android 1.0.51
 

@@ -6,6 +6,7 @@ QtObject {
     id: stage
 
     property bool keeps: Qt.platform.os !== "ios" && Qt.platform.os !== "android"
+    property bool keepsInSoftware: false
     property var window: null
     readonly property real density: window && window.devicePixelRatio ? window.devicePixelRatio : window && window.screen ? window.screen.devicePixelRatio : 1
     readonly property point stretch: window && window.width > 0 && window.height > 0 ? Qt.point(Math.round(window.width * density) / (window.width * density), Math.round(window.height * density) / (window.height * density)) : Qt.point(1, 1)

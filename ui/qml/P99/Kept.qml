@@ -75,7 +75,7 @@ Item {
         Item {
             width: kept.on ? kept.pixels.width / kept.density : kept.width
             height: kept.on ? kept.pixels.height / kept.density : kept.height
-            layer.enabled: kept.on
+            layer.enabled: kept.on && (Stage.keepsInSoftware || GraphicsInfo.api !== GraphicsInfo.Software)
             layer.smooth: true
             layer.textureSize: kept.pixels
 

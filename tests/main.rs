@@ -86,6 +86,9 @@ mod us;
 mod versions;
 #[path = "video_frames.rs"]
 mod video_frames;
+#[cfg(unix)]
+#[path = "windows_package.rs"]
+mod windows_package;
 
 #[test]
 fn every_test_file_is_a_module_of_main() {

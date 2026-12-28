@@ -4,11 +4,12 @@
 
 ## Lanes
 
-P99 ships in five lanes, each with its own version, released on its own: `ui/package/versions` holds them all.
+P99 ships in six lanes, each with its own version, released on its own: `ui/package/versions` holds them all.
 
 ```text
 linux = 1.0
 macos = 1.0
+windows = 1.0
 web = 1.0
 android = 1.0
 ios = 1.0
@@ -20,6 +21,7 @@ ios-build = 13
 |---|---|
 | `linux` | the Linux app (About row), the `p99` its tarball ships (`p99 --version` says `p99 1.0 (linux)`), `p99 update`, the Linux list `p99-app/linux-x86_64/release.json`, the tarball and its folder `opt/p99/<version>/` |
 | `macos` | the Mac app (About row, `CFBundleShortVersionString`), the `p99` inside `P99.app` (`p99 1.0 (macos)`), `p99 update`, the macOS list `p99-app/macos-arm64/release.json`, the zip and the disk image |
+| `windows` | the Windows app (About row, the version its files show), the `p99` beside it (`p99 1.0.0 (windows)`), `p99 update`, the Windows list `p99-app/windows-x86_64/release.json` and the installer |
 | `web` | the Worker and the web board: the `VERSION` binding `p99 deploy` uploads, `/health`'s `version`, `p99 bundle` |
 | `android` | versionName, the About row; versionCode is `1009000 + android-build`, a counter that only rises |
 | `ios` | `CFBundleShortVersionString`, the About row; the build number is at least `ios-build` |
@@ -42,6 +44,7 @@ Each lane is released by itself from a commit on main that bumps only its line i
 |---|---|---|---|---|
 | Linux | `linux = `, `## Linux X.Y` | `ui/bin/package linux`, write `tmp/package/linux/out/X.Y/p99-app/linux/X.Y/NOTES.md`, then `ui/package/sign linux tmp/package/linux/out/X.Y` | what the sign step prints, the list last: `p99-app/linux/X.Y/p99-app-vX.Y-linux-x86_64.tar.gz` and its signature, the bridge tarball and its signature, `NOTES.md`, then `p99-app/linux-x86_64/release.json` and `latest.json` with their signatures, then `p99/install.sh` | `linux-vX.Y` |
 | macOS | `macos = `, `## macOS X.Y` | `ui/package/macos/remote`, write `tmp/package/macos/p99-app/macos/X.Y/NOTES.md`, then `ui/package/sign macos tmp/package/macos` | what the sign step prints, the list last: `p99-app/macos/X.Y/P99-macos-arm64.app.zip` and its signature, the disk image, `NOTES.md`, then `p99-app/macos-arm64/release.json` and `latest.json` with their signatures | `macos-vX.Y` |
+| Windows | `windows = `, `## Windows X.Y.Z` | `ui/bin/package windows`, write `tmp/package/windows/out/X.Y.Z/p99-app/windows/X.Y.Z/NOTES.md`, then `ui/package/sign windows tmp/package/windows/out/X.Y.Z` | what the sign step prints, the list last: `p99-app/windows/X.Y.Z/P99-X.Y.Z-setup.exe` and its signature, `NOTES.md`, then `p99-app/windows-x86_64/release.json` with its signature | `windows-vX.Y.Z` |
 | Web | `web = `, `## Web X.Y` | `p99 bundle` names X.Y; `p99 deploy` per space (`docs/deploy.md`) | nothing to the bucket: each space's Worker | `web-vX.Y` |
 | Android | `android = ` or `android-build = `, `## Android X.Y` | `ui/bin/package android arm64-v8a` (direct download) and `ui/bin/package android-bundle` (Google Play) | `p99-app/android/X.Y/p99-app-vX.Y-android-arm64-v8a.apk`, then `p99-app/android/latest.json` naming it; the `.aab` to Play Console (`docs/google-play.md`) | `android-vX.Y` |
 | iOS and iPadOS | `ios = ` (and `ios-build = ` when App Store Connect is behind it), `## iOS X.Y` | `ui/package/ios/remote --store` | the build goes to App Store Connect under that version | `ios-vX.Y` |
@@ -69,12 +72,14 @@ Everything goes under `tmp/package/<platform>/`: the build folders (Linux and An
 | `p99/install.sh` | the one-line installer for Linux: `curl -fsSL https://releases.pitomd.com/p99/install.sh \| sh` | `ui/bin/package linux` |
 | `…tar.gz.minisig`, the bridge `…-bridge.tar.gz`, `p99-app/linux-x86_64/release.json`, `latest.json` and their `.minisig` | the signatures, the signed list the updater and the installer read, and the list 1.7 and earlier read (`docs/updates.md`) | `ui/package/sign linux` |
 | `p99-app/macos/<version>/P99-macos-arm64.app.zip`, the disk image, `p99-app/macos-arm64/release.json`, `latest.json` and the signatures | the macOS release, its signed list and the list 1.7 and earlier read | `ui/package/sign macos`, from what `ui/package/macos/remote` brings back |
+| `p99-app/windows/<version>/P99-<version>-setup.exe` | the Windows installer | `ui/bin/package windows` |
+| its `.minisig`, `p99-app/windows-x86_64/release.json` and its `.minisig` | the signature and the signed list the updater reads | `ui/package/sign windows` |
 | `p99-app/android/<version>/p99-app-v<version>-android-<abi>.apk` (from `out/<version>/`) | the Android app, debug-signed, one per ABI | `ui/bin/package android` |
 | `p99-app-v<android version>-<code>-android.aab` and `.apks` (not uploaded to the bucket) | the Android App Bundle for Google Play, signed with the upload key, and the APK set bundletool makes from it | `ui/bin/package android-bundle` |
 
 ## Notifications
 
-The app posts its desktop notices through pito_notify as `P99`, desktop entry id `p99` (`bridge/src/notices.rs`), never with a sound, and a click focuses the window on the card. Each package provides what that needs: on Linux `p99.desktop` (with `MimeType=x-scheme-handler/p99;` and `Exec=… %u`) and the logo under `$XDG_DATA_HOME/icons/hicolor/<size>/apps/p99.png`, which the notices show; on macOS P99.app with `CFBundleIdentifier` `com.pitomd.p99`, `P99.icns` and the `p99` URL type, so the notices come from UserNotifications with the bundle's icon and the first one asks for permission. A Windows package, when there is one, needs a Start-menu shortcut carrying the AppUserModelID `com.pitomd.p99` and the `p99` scheme under `HKCU\Software\Classes\p99` with `URL Protocol` and its `shell\open\command`. Phones post none. A bridge test holds the packages to these ids.
+The app posts its desktop notices through pito_notify as `P99`, desktop entry id `p99` (`bridge/src/notices.rs`), never with a sound, and a click focuses the window on the card. Each package provides what that needs: on Linux `p99.desktop` (with `MimeType=x-scheme-handler/p99;` and `Exec=… %u`) and the logo under `$XDG_DATA_HOME/icons/hicolor/<size>/apps/p99.png`, which the notices show; on macOS P99.app with `CFBundleIdentifier` `com.pitomd.p99`, `P99.icns` and the `p99` URL type, so the notices come from UserNotifications with the bundle's icon and the first one asks for permission. on Windows a Start-menu shortcut carrying the AppUserModelID `com.pitomd.p99` and the `p99` scheme under `HKCU\Software\Classes\p99`, both made by `windows/setup.nsi`. Phones post none. A bridge test holds the packages to these ids.
 
 ## Linux
 
@@ -118,9 +123,23 @@ On its first start P99.app offers "Install the p99 command and its skill for you
 
 On macOS and Linux, Settings › Agents › Install p99 and its skill for your agents shows what `p99 command status` says of `~/.local/bin/p99` and the skill, with Install or Update. At every start, after an update or a new P99.app dragged over the old one, the app refreshes once, quietly and with a toast, a `p99` at `~/.local/bin/p99` older than itself (it becomes the link to the app's own `p99`) and a skill that no longer matches; a newer `p99` there, and a `p99` installed by hand elsewhere on PATH, are never changed. Both packages carry a `p99` of their own version to install from: `P99.app/Contents/MacOS/p99` and `opt/p99/<version>/p99`, and each package step refuses one whose `p99 --version` differs.
 
+## Windows
+
+`ui/bin/package windows` builds P99 for 64-bit Windows 10 and 11 on Linux and makes one installer, `P99-<version>-setup.exe`, with the app, `p99` and the skill `p99` carries. No Windows machine takes part. It needs cmake, ninja, cargo with the target `x86_64-pc-windows-gnu`, jq, curl, bsdtar, ImageMagick, Wine, and this machine's own Qt at the same version as the Qt for Windows, 6.12.1, whose tools (moc, the QML compiler) run during the build (`P99_QT_HOST`, default `/usr`).
+
+Everything else is a pinned download, in `windows/downloads.txt` with its address, size and SHA-256: Qt 6.12.1 for Windows from qt.io (`win64_mingw`), a MinGW-w64 GCC from Debian, the CMake helpers cxx-qt-cmake and Corrosion at a fixed commit, and NSIS 3.13. `windows/fetch` downloads what is missing into `$P99_WINDOWS_KIT` (default `~/.local/opt/p99-windows`), keeps no file that differs from its pin and unpacks each once; `windows/fetch --offline` only checks. The compiler is pinned because one program takes one C runtime: Qt's MinGW build uses `msvcrt.dll`, and a distribution's own MinGW may build for the newer `ucrtbase.dll`. The package step compares the two and stops when they differ. Debian's compiler looks for its assembler and linker in `/usr/bin` first; `fetch` turns that off in the unpacked copy, so the kit's own are used on every machine.
+
+It builds the app with `windows/toolchain.cmake` and `p99` with cargo, then bundles beside them what they use: the QML modules the import scan finds, the plugins in `windows/plugins.txt`, and every library those import. A library that is neither in the kit nor in `windows/system-dlls.txt` stops the step. NSIS then packs `windows/setup.nsi` under Wine.
+
+The installer asks for no administrator and installs for one person, in `%LOCALAPPDATA%\Programs\P99`: the files, a Start-menu entry, the `p99://` scheme, `p99` on the person's PATH, the skill (`p99 skill install`) and an entry in Windows' list of apps. It waits up to 30 seconds for an open P99 to close, and puts a `p99.exe` that is still running aside. `/S` runs it without a window, and `/OPEN` with it opens the app at the end, which is how an update comes back. A silent run that finds P99 still open ends with code 3 and changes nothing. Uninstalling removes all of that and keeps the config, keys and local copy. The installer does not add the background service: a logon task needs an administrator, so on Windows P99 syncs while it is open.
+
+`windows/try <setup.exe> <version> <folder>` is the last part of the step: under Wine, in a folder of its own with no display, sound or network, it installs, runs `p99 --version` and `p99 --demo list`, starts the app through Windows' own window plugin and has Qt's software renderer draw the board with sample data to a picture, installs again over itself and uninstalls. `windows/wine` is what runs every Windows program here.
+
+The trial covers what Wine has. Outside it are drawing with Direct3D 11 (Wine with no display makes the device and finishes no frame), notices (Wine drops the AppUserModelID a shortcut carries), the microphone and the light and dark setting. The installer is not signed, so Windows says its publisher is unknown.
+
 ## Icons
 
-The icons come from two masters. `assets/marks/icons/p99-1024.png` is the full-bleed P99 tile at 1024 px, RGB with no alpha: the iOS build puts it in an `AppIcon` asset catalog that Xcode resizes and the system masks, and the Android build insets it on the tile's blue as the adaptive launcher icon (`android/res/`). `assets/marks/icons/p99-rounded-1024.png` is the tile in the macOS shape, an 824 px square with continuous corners on a transparent 1024 canvas, because macOS draws an app icon as it is: the macOS package resizes it down with `sips` into every size of `P99.icns` (16 to 512, each with its @2x, up to 1024) and the disk icon, and the Linux package resizes it into the hicolor sizes.
+The icons come from two masters. `assets/marks/icons/p99-1024.png` is the full-bleed P99 tile at 1024 px, RGB with no alpha: the iOS build puts it in an `AppIcon` asset catalog that Xcode resizes and the system masks, and the Android build insets it on the tile's blue as the adaptive launcher icon (`android/res/`). `assets/marks/icons/p99-rounded-1024.png` is the tile in the macOS shape, an 824 px square with continuous corners on a transparent 1024 canvas, because macOS draws an app icon as it is: the macOS package resizes it down with `sips` into every size of `P99.icns` (16 to 512, each with its @2x, up to 1024) and the disk icon, the Linux package resizes it into the hicolor sizes, and the Windows package into `p99.ico` (16 to 256 px), which the app, the installer and the Start menu show.
 
 ## iOS and iPadOS
 

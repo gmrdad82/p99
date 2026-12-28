@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::Write;
+#[cfg(unix)]
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -17,7 +19,9 @@ pub const TOKEN_VAR: &str = "CLAUDE_CODE_MESSAGING_TOKEN";
 const TAG: &str = "cross-session-message";
 const SENDER: &str = "P99";
 const ROOM: usize = 9_000;
+#[cfg(unix)]
 const IO: Duration = Duration::from_secs(3);
+#[cfg(unix)]
 const RECEIPT: Duration = Duration::from_millis(250);
 const FORGET: usize = 10_000;
 
@@ -100,6 +104,7 @@ pub fn frame(from: &str, id: &str, text: &str) -> String {
     json!({"type": "user", "from": from, "msg_id": id, "message": {"content": text}}).to_string()
 }
 
+#[cfg(unix)]
 fn receipt(line: &str, id: &str) -> Option<String> {
     let v: Value = serde_json::from_str(line).ok()?;
     (v["action"] == "peer_message_status" && v["orig_msg_id"] == id)
