@@ -19,7 +19,7 @@
   {"name": "the label of a link", "md": "[about TSK-1](https://example.com/) and TSK-2", "cards": ["TSK-2"]},
   {"name": "a link to a card with its own label", "md": "[the fault](p99://card/lab/BUG-12)", "cards": []},
   {"name": "a link to a card whose label is its key", "md": "[BUG-12](p99://card/lab/BUG-12)", "cards": ["p99://card/lab/BUG-12"]},
-  {"name": "a tag", "md": "a <img alt=\"TSK-1\"> b", "cards": []},
+  {"name": "a tag", "md": "a <b title=\"TSK-1\">word</b>", "cards": []},
   {"name": "a list", "md": "- TSK-1 the old mails\n- TSK-2\n1. TSK-3", "cards": ["TSK-1", "TSK-2", "TSK-3"]},
   {"name": "a heading and a quote", "md": "## About TSK-1\n\n> TSK-2 said so", "cards": ["TSK-1", "TSK-2"]},
   {"name": "a table", "md": "| Card | Why |\n| --- | --- |\n| TSK-1 | after lab/TSK-2 |", "cards": ["TSK-1", "lab/TSK-2"]},

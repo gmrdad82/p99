@@ -16,6 +16,11 @@ const OPENS_AFTER = /^$|[\s([{"'“‘—–:*_>-]/;
 const CLOSES_BEFORE = /^$|[\s.,;:!?)\]}"'”’…—–\/*_<-]/;
 const ESCAPABLE = "\\`*_[]|<";
 const TAG = /<(?:[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?|\/[A-Za-z][A-Za-z0-9-]*\s*|!--[\s\S]*?--)>/y;
+const KEYED = /(?:([a-z0-9][a-z0-9-]{0,62})\/)?((?:BUG|FTR|IMP|ASK|TSK|VID|FEAT|Q|TASK)-[1-9]\d{0,14})/g;
+const CARD_URL = /^(?:p99:\/\/card\/(?:([^\/?#\s]+)\/)?|https?:\/\/[^\/?#\s]+\/(?:_p99\/)?(?:([^\/?#\s]+)\/)?)((?:BUG|FTR|IMP|ASK|TSK|VID|FEAT|Q|TASK)-[1-9]\d{0,14})\/?$/i;
+const UNREAD = /[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`]+|<[a-z][a-z0-9-]*\s[^<>]*>/gi;
+const FLOWS = /^(B|STRONG|I|EM|U|S)$/;
+const CLOSED = /^(CODE|PRE|IMG|VIDEO|AUDIO|BDI)$/;
 const AUTO = /<((?:https?:\/\/|mailto:|[A-Za-z][A-Za-z0-9+.-]{1,31}:\/\/)[^\s<>]*)>/iy;
 const BLOCK = "(?:p|div|table|thead|tbody|tfoot|tr|th|td|ul|ol|li|blockquote|pre|h[1-6]|hr|details|summary|section|article|figure|dl|dt|dd)";
 const OPENS_BLOCK = new RegExp("^\\s*</?" + BLOCK + "(?:[\\s/>]|$)", "i");
@@ -464,4 +469,81 @@ function draw(tree, doc, files, sites) {
   }
   mark(out);
   return out;
+}
+
+function worded(c) {
+  return !!c && (/\d/.test(c) || c.toLowerCase() !== c.toUpperCase());
+}
+
+export function cardsIn(text) {
+  const said = String(text).replace(UNREAD, (m) => "\u0000".repeat(m.length));
+  const out = [];
+  KEYED.lastIndex = 0;
+  for (let m = KEYED.exec(said); m; m = KEYED.exec(said)) {
+    const end = m.index + m[0].length;
+    let a = m.index - 1, b = end;
+    while (a >= 0 && (said[a] === "*" || said[a] === "_")) --a;
+    while (said[b] === "*" || said[b] === "_") ++b;
+    const before = said[a] || "", after = said[b] || "";
+    if (worded(before) || (before && "/\\@.#=&%$-".includes(before))) continue;
+    if (worded(after) || (after && "/\\@#=&%$".includes(after)) || ((after === "." || after === "-") && worded(said[b + 1]))) continue;
+    out.push({ at: m.index, end, space: m[1] || "", key: m[2] });
+  }
+  return out;
+}
+
+export function cardOf(url) {
+  const m = CARD_URL.exec(url);
+  return m ? { space: m[1] || m[2] || "", key: m[3].toUpperCase() } : null;
+}
+
+function linkSpot(a) {
+  const href = a.getAttribute("href");
+  const to = a.p99Card ? null : cardOf(href);
+  if (!to) return null;
+  const said = a.textContent.replace(/ ?\([^()]*\)$/, "").trim();
+  if (said === href || said === appLabel(href)) return { node: a, written: href, shown: "" };
+  return !said.includes("://") && said.replace(/^.*\//, "").toUpperCase() === to.key ? { node: a, written: href, shown: said } : null;
+}
+
+export function cardSpots(root) {
+  const out = [];
+  let run = [];
+  const flush = () => {
+    const text = run.map((n) => n.data).join("");
+    const found = cardsIn(text);
+    let from = 0;
+    for (const node of run) {
+      const to = from + node.data.length;
+      for (const f of found) if (f.at >= from && f.end <= to) out.push({ node, at: f.at - from, end: f.end - from, written: text.slice(f.at, f.end), shown: text.slice(f.at, f.end) });
+      from = to;
+    }
+    run = [];
+  };
+  const walk = (node) => {
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) run.push(n);
+      else if (n.nodeType !== 1) continue;
+      else if (FLOWS.test(n.nodeName)) walk(n);
+      else {
+        flush();
+        const spot = n.nodeName === "A" ? linkSpot(n) : null;
+        if (spot) out.push(spot);
+        if (n.nodeName !== "A" && !CLOSED.test(n.nodeName) && !n.hasAttribute("data-user")) walk(n);
+        flush();
+      }
+    }
+  };
+  walk(root);
+  flush();
+  return out;
+}
+
+export function putCard(spot, link) {
+  const { node, at, end } = spot;
+  if (at === undefined) return node.replaceWith(link);
+  const rest = node.splitText(at);
+  rest.data = rest.data.slice(end - at);
+  rest.before(link);
+  if (!rest.data) rest.remove();
 }

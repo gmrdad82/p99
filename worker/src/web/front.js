@@ -1,5 +1,5 @@
 import look, { APP_DOWNLOAD, FOCUS_CSS, PROJECT_CSS, colourOf, forgetColours, syncColours, wordsOf } from "/_p99/look.js?v=__P99_VERSION__";
-import { MOST_PROJECTS, PICTURE_BYTES, busy, desktopFirst, digits, drafts, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, codeFontPref, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
+import { MOST_PROJECTS, PICTURE_BYTES, busy, desktopFirst, digits, drafts, cardFinder, isDesktopFirst, faceMenu, glints, figures, secret, wipe, flight, codeFontPref, fontPref, gear, h, liveTell, lookPref, overOf, pages, pressed, pressing, projectTint, seg, smart, square, tintOf as tintFor, withArchive } from "/_p99/sheet.js?v=__P99_VERSION__";
 import { LONGER, LONG_INPUT, ask, askCode, checkCode, forgetAll, handleOf, hostOf, idOf, many, shelveSpaces, splitId, typedCode } from "/id/web/many.js?v=__P99_VERSION__";
 import { openShelf, shelve } from "/_p99/shelf.js?v=__P99_VERSION__";
 import { chipLetters, iconed, initialsOfName } from "/_p99/avatar.js?v=__P99_VERSION__";
@@ -142,6 +142,7 @@ const root = document.getElementById("app");
 const S = { list: [], invites: [], declined: [], known: false, me: null, projs: [], sheetSpace: null, door: null, seq: 0, head: null, board: null, ctx: null, sheet: null, pick: null, path: null, boardMod: null, panel: null, css: null, avatar: null, mine: null, toast: null, fresh: { at: 0, tag: null, busy: false } };
 const SORTED = { sort_spaces: "manual", sort_projects: "manual", space_order: [] };
 S.prefs = { ...SORTED };
+S.cards = cardFinder(reached);
 const K = pages({
   S,
   version: V,
@@ -1357,6 +1358,7 @@ function openItem(id, from, pick) {
     project: pick ? pick.project : null,
     fields: Object.assign({ space: s.name, spaceKey: s.slug || s.handle, tint: wordsOf, projectTint: (name) => projectColour(name, s.handle) }, SAID),
     link: (k) => location.origin + "/" + handle + "/" + k,
+    cards: { now: (w) => nearby(S.cards.now(handle, w), handle), find: (list) => S.cards.find(handle, list), visit },
     gone: () => {
       S.sheet.open = false;
       drawer(false);
@@ -1366,6 +1368,26 @@ function openItem(id, from, pick) {
     },
   })), (e) => tell(problem(e), true));
   const row = (from && from.p99Row) || ((S.data && S.data.cards) || []).find((c) => c.space === handle && c.key === key);
+}
+
+function nearby(found, handle) {
+  return found && Object.assign(found, { home: found.space === handle });
+}
+
+function reached() {
+  return M.joined().map((s) => ({
+    handle: s.handle,
+    names: [s.handle, s.slug],
+    held: (key) => ((S.data && S.data.cards) || []).find((c) => c.space === s.handle && c.key === key),
+    ask: (keys) => M.call(s, "GET", "/known?keys=" + keys.join(",")),
+    url: (key) => location.origin + "/" + s.handle + "/" + key,
+    at: (url, space) => (new URL(url).origin === location.origin ? space === s.handle : new URL(url).origin === s.origin && !space),
+  }));
+}
+
+function visit(found) {
+  K.further("/" + found.space + "/" + found.key);
+  openItem(idOf(found.space, found.key));
 }
 
 function onCard() {
@@ -1386,6 +1408,7 @@ function signedOut() {
   forgetAll();
   for (const s of M.spaces) { M.hang(s); s.token = null; s.me = null; }
   M.folk = null;
+  S.cards = cardFinder(reached);
   S.door = null;
   S.me = null;
   S.mine = null;

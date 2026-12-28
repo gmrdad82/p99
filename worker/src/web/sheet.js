@@ -1226,7 +1226,7 @@ export function pages(o) {
   function closedCard() {
     if (history.state && history.state.p99new) return history.back();
     if (!o.card()) return;
-    if (history.state && history.state.p99back) return history.back();
+    if (history.state && history.state.p99back) return history.go(matchMedia("(max-width: 37.4375em), (max-height: 31.1875em)").matches ? -1 : -history.state.p99back);
     go(o.home(), false, null);
   }
   function fit(s, sc) {
@@ -1469,7 +1469,11 @@ export function pages(o) {
   addEventListener("popstate", () => {
     if (S.sheet && S.sheet.open && !S.sheet.key && !(history.state && history.state.p99new)) closeSheet();
   });
-  return { here, go, boardModule, panelModule, avatarModule, readView, tell, untell, drawer, closeSheet, leaveBoard, forget, shutCard, showBoard, card, ahead, taken, cold, warm, viewAsked };
+  function further(path) {
+    const deep = (history.state && history.state.p99back) || 0;
+    go(path, true, deep ? { p99back: deep + 1 } : null);
+  }
+  return { here, go, further, boardModule, panelModule, avatarModule, readView, tell, untell, drawer, closeSheet, leaveBoard, forget, shutCard, showBoard, card, ahead, taken, cold, warm, viewAsked };
 }
 export function watchBack(shut) {
   if (typeof CloseWatcher !== "function") return () => {};
@@ -1925,4 +1929,59 @@ export function desktopFirst() {
   return h("div", { class: "app-desktop-first", role: "status" },
     h("p", { class: "app-desktop-say", text: DESKTOP_FIRST }),
     h("ul", { class: "app-desktop-get" }, ...DESKTOP_GET.map((d) => h("li", null, h("span", { text: d.system }), h("a", { href: d.url, target: "_blank", rel: "noopener", text: d.url.replace(/^https:\/\//, "") })))));
+}
+const MOST_KEYS = 50;
+export function cardFinder(spaces) {
+  const asked = new Map();
+  const at = (s, key) => s.handle + "|" + key;
+  const look = (s, key) => {
+    const c = s.held(key);
+    const got = c || asked.get(at(s, key));
+    return got ? { space: s.handle, key: got.key, title: got.title || "", url: s.url(got.key) } : got;
+  };
+  const places = (home, written) => {
+    const all = spaces();
+    const own = all.filter((s) => s.handle === home);
+    const [, named, key] = /^(?:([^/]+)\/)?([^/]+)$/.exec(written) || [];
+    if (key && !written.includes("://")) return [key, named ? all.filter((s) => s.names.includes(named)) : own, named ? [] : all.filter((s) => s.handle !== home)];
+    const [, space, last] = /^(?:p99:\/\/card|https?:\/\/[^/]+(?:\/_p99)?)\/(?:([^/]+)\/)?([^/]+)\/?$/i.exec(written) || ["", "", ""];
+    return [last.toUpperCase(), all.filter((s) => (written.startsWith("p99:") ? (space ? s.names.includes(space) : s.handle === home) : s.at(written, space || ""))), []];
+  };
+  const now = (home, written) => {
+    const [key, first, rest] = places(home, written);
+    const here = first.length ? look(first[0], key) : null;
+    if (here !== null || !rest.length) return here;
+    const seen = rest.map((s) => look(s, key));
+    if (seen.includes(undefined)) return undefined;
+    const found = seen.filter(Boolean);
+    return found.length === 1 ? found[0] : null;
+  };
+  const flying = new Map();
+  const ask = (s, keys) => {
+    const flight = s.ask(keys).then((d) => {
+      const cards = (d && d.cards) || {};
+      for (const key of keys) asked.set(at(s, key), cards[key] || null);
+    }, (e) => { for (const key of keys) if (e && e.status) asked.set(at(s, key), null); }).then(() => { for (const key of keys) flying.delete(at(s, key)); });
+    for (const key of keys) flying.set(at(s, key), flight);
+    return flight;
+  };
+  const find = async (home, list) => {
+    for (const round of [0, 1]) {
+      const wants = new Map();
+      for (const written of list) {
+        if (now(home, written) !== undefined) continue;
+        const [key, first, rest] = places(home, written);
+        const missing = first.length && look(first[0], key) === undefined ? first.slice(0, 1) : round || !first.length ? rest : [];
+        for (const s of missing) if (look(s, key) === undefined) {
+          if (!wants.has(s.handle)) wants.set(s.handle, [s, new Set()]);
+          wants.get(s.handle)[1].add(key);
+        }
+      }
+      const asks = [];
+      for (const [s, keys] of wants.values()) for (const key of keys) if (flying.has(at(s, key))) asks.push(flying.get(at(s, key))), keys.delete(key);
+      for (const [s, keys] of wants.values()) for (let i = 0, all = [...keys]; i < all.length; i += MOST_KEYS) asks.push(ask(s, all.slice(i, i + MOST_KEYS)));
+      await Promise.all(asks);
+    }
+  };
+  return { now, find };
 }

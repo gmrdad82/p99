@@ -583,6 +583,9 @@ form.p99-pick .p99-empty { margin: 0; font-size: var(--p99-text-sm); }
 .p99-commits li[data-fixes] { color: var(--p99-ink); }
 .p99-body { font-size: var(--p99-text-md); line-height: var(--p99-leading-normal); overflow-wrap: anywhere; }
 .p99-body a { color: var(--p99-ink); }
+.p99-body .p99-card-link { color: var(--p99-blue); font-weight: var(--p99-weight-bold); white-space: nowrap; text-decoration: underline; text-decoration-thickness: 0.1em; text-underline-offset: 0.2em; }
+.p99-body .p99-card-link::before { content: ""; display: inline-block; width: 1.03em; height: 1.03em; margin-right: 0.26em; vertical-align: -0.16em; border-radius: 0.24em; background: url("/_p99/art/p99-64.png?v=__P99_VERSION__") center / cover; }
+.p99-copied { position: absolute; top: 0; left: 0; width: 100%; opacity: 0; pointer-events: none; }
 .p99-body :is(h3, h4, h5, h6, ul, ol, pre, .p99-table, p, blockquote, hr) { margin: var(--p99-space-sm) 0; }
 .p99-body blockquote { padding-left: var(--p99-space-sm); border-left: calc(3*var(--u)) solid var(--p99-rule); }
 .p99-body hr { border: 0; border-top: 1px solid var(--p99-rule); }
