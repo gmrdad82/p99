@@ -173,6 +173,8 @@ public final class P99Push {
         final long when = System.currentTimeMillis();
         final PendingIntent tap = opening(context, tag, link);
         Bitmap face = picture(context, data.get("picture"), data.get("person"), data.get("picture_v"));
+        final boolean named = who != null && !who.isEmpty();
+        final boolean pictured = named && face != null;
         if (face == null)
             face = face(context, data.get("initials"), data.get("face"));
         face = marked(context, face, data.get("agent"));
@@ -180,7 +182,7 @@ public final class P99Push {
                 .setSmallIcon(R.drawable.p99_notice)
                 .setColor(COLOUR)
                 .setContentTitle(title)
-                .setContentText(told(who, body))
+                .setContentText(pictured ? happened(who, body) : told(who, body))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .setShowWhen(true)
@@ -196,10 +198,9 @@ public final class P99Push {
                     .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
                     .build());
         final Notification.BigTextStyle whole = new Notification.BigTextStyle();
-        final boolean named = who != null && !who.isEmpty();
-        if (named)
+        if (named && !pictured)
             whole.setBigContentTitle(signed(who));
-        whole.bigText((named ? title + "\n" + spoken(who, body) : body) + (subtitle == null || subtitle.isEmpty() ? "" : "\n" + subtitle));
+        whole.bigText((pictured ? happened(who, body) : named ? title + "\n" + spoken(who, body) : body) + (subtitle == null || subtitle.isEmpty() ? "" : "\n" + subtitle));
         notice.setStyle(whole);
         if (face != null)
             notice.setLargeIcon(face);
@@ -289,6 +290,10 @@ public final class P99Push {
         final SpannableStringBuilder said = new SpannableStringBuilder(signed(who)).append(body, who.length(), body.length());
         said.setSpan(new StyleSpan(Typeface.BOLD), 0, named(who), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return said;
+    }
+
+    static String happened(String who, String body) {
+        return spoken(who, body).replaceFirst("^(Moved|Assigned|Set) it ", "$1 ");
     }
 
     static String spoken(String who, String body) {
