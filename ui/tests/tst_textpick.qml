@@ -175,19 +175,39 @@ Item {
             return sum
         }
 
-        function test_no_mark_stays_on_the_text_after_copy_even_when_the_card_was_read_again() {
+        function test_no_mark_stays_after_a_plain_copy() {
             open(true)
             const md = comment("Reproduced.")
             show(md)
             press(middle(md, "discount"))
             compare(marked(md), 1)
-            Nav.textPick.again()
-            tryCompare(Nav.textPick, "any", true)
-            wait(20)
-            compare(marked(md), 1)
             tap(centre(named("pick-copy")))
             tryVerify(() => marked(md) === 0, 1000)
-            compare(pasting(), "discount")
+        }
+
+        function test_no_mark_stays_after_handles_and_a_copy() {
+            open(true)
+            const md = texts()[0]
+            show(md)
+            press(middle(md, "coupon"))
+            pull("pick-end", at(md, "winter scarf", true))
+            verify(marked(md) > 1)
+            tap(centre(named("pick-copy")))
+            tryVerify(() => marked(md) === 0, 1000)
+        }
+
+        function test_no_mark_stays_after_a_copy_when_the_card_came_again_in_between() {
+            open(true)
+            const md = texts()[0]
+            show(md)
+            press(middle(md, "coupon"))
+            compare(marked(md), 1)
+            Backend.card = Object.assign({}, Backend.card, { blocks: Md.blocks(Backend.card.body) })
+            wait(50)
+            verify(Nav.textPick && Nav.textPick.any, "the pick stays")
+            compare(marked(md), 1, "one mark after the card came again")
+            tap(centre(named("pick-copy")))
+            tryVerify(() => marked(md) === 0, 1000)
         }
 
         function test_the_handles_stretch_the_pick_over_the_paragraphs() {

@@ -4,23 +4,23 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 ## Linux 1.7.62
 
-- After you copy text from a card, the selection goes away by itself.
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
 
 ## macOS 1.7.62
 
-- After you copy text from a card, the selection goes away by itself.
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
 
 ## Windows 1.7.62
 
-- After you copy text from a card, the selection goes away by itself.
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
 
 ## Android 1.0.54
 
-- After you copy text from a card, the selection goes away by itself.
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
 
 ## iOS 1.0.50
 
-- After you copy text from a card, the selection goes away by itself.
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
 
 ## Linux 1.7.61
 
