@@ -12,6 +12,7 @@ QtObject {
     property var next: null
     property bool slides: false
     property var menu: null
+    property var textPick: null
     property real cardAt: 0
     onViewChanged: {
         if (!retreating) {

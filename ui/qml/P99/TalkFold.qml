@@ -8,7 +8,7 @@ Item {
     property string said: ""
     property string at: ""
     property var list: []
-    property Item view: null
+    property Flickable view: null
     readonly property bool open: !!Backend.openTalks[key]
     property real shown: open ? 1 : 0
     objectName: "talk-fold"
