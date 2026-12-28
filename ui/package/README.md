@@ -135,7 +135,7 @@ The installer asks for no administrator and installs for one person, in `%LOCALA
 
 `windows/try <setup.exe> <version> <folder>` is the last part of the step: under Wine, in a folder of its own with no display, sound or network, it installs, runs `p99 --version` and `p99 --demo list`, starts the app through Windows' own window plugin and has Qt's software renderer draw the board with sample data to a picture, installs again over itself and uninstalls. `windows/wine` is what runs every Windows program here.
 
-What Wine does not show, and a real Windows still has to: the app drawn by Direct3D 11 on a graphics card (under Wine it makes its device and finishes no frame), its notices (Wine drops the AppUserModelID a shortcut carries), the microphone, the light and dark setting, an update from one release to the next, and Windows' own warning. The installer is not signed, so Windows says its publisher is unknown until it is signed with a certificate.
+The trial covers what Wine has. Outside it are drawing with Direct3D 11 (Wine with no display makes the device and finishes no frame), notices (Wine drops the AppUserModelID a shortcut carries), the microphone and the light and dark setting. The installer is not signed, so Windows says its publisher is unknown.
 
 ## Icons
 

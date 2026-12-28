@@ -3,7 +3,7 @@ title: Updates
 description: How an installed P99 finds, checks, stages and applies a newer release from releases.pitomd.com, per platform, and what a release must upload and sign.
 ---
 
-An install from releases.pitomd.com (Linux, macOS and Windows, not a store) updates itself. The Windows installer is built (`ui/package/README.md`) and none is published. The unit that updates is the whole install: the app, `p99` and the P99 skill move together, at one version. A build from source isn't an install: it updates by building again, and `p99 update` says it can't tell where P99 is installed. An install under a package manager's folder (`/usr/`, `/nix/`, `/snap/`, `/app/`) is refused and left to that package manager.
+An install from releases.pitomd.com (Linux, macOS and Windows, not a store) updates itself. The unit that updates is the whole install: the app, `p99` and the P99 skill move together, at one version. A build from source isn't an install: it updates by building again, and `p99 update` says it can't tell where P99 is installed. An install under a package manager's folder (`/usr/`, `/nix/`, `/snap/`, `/app/`) is refused and left to that package manager.
 
 The code is `p99_core::update` (`core/src/update.rs`), on desktop only: iOS and Android builds leave it out.
 
