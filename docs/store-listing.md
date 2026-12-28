@@ -76,7 +76,7 @@ The App Store text names no other platform: App Review guideline 2.3.10 rejects 
 - The app runs on Android phones and tablets, macOS and Linux.
 ```
 
-There is no Windows app; no text or image names Windows.
+No Windows app is published; no text or image names Windows.
 
 ## What's new in 1.0 (App Store 4000; Google Play release notes 500)
 

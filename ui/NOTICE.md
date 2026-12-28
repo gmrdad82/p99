@@ -9,7 +9,7 @@ The licence text and both copyright lines are in `qml/P99/fonts/OFL.txt`, shippe
 
 ## Qt
 
-The app links Qt 6 (QtCore, QtGui, QtQml, QtQuick, QtQuick.Controls, QtQuick.Layouts, QtQuick.Effects, QtQuick.Dialogs on desktops, Qt.labs.platform on phones, QtSvg, QtNetwork, QtMultimedia on Linux) under the GNU Lesser General Public License v3, unchanged: dynamically on Linux, macOS and Android, statically on iPhone and iPad (below). Qt's source is at https://code.qt.io/.
+The app links Qt 6 (QtCore, QtGui, QtQml, QtQuick, QtQuick.Controls, QtQuick.Layouts, QtQuick.Effects, QtQuick.Dialogs on desktops, Qt.labs.platform on phones, QtSvg, QtNetwork, QtMultimedia on Linux and Windows) under the GNU Lesser General Public License v3, unchanged: dynamically on Linux, macOS, Windows and Android, statically on iPhone and iPad (below). Qt's source is at https://code.qt.io/.
 
 ### The Linux package
 
@@ -23,6 +23,12 @@ The Linux package (`ui/bin/package linux`) carries Qt 6.13.0 from qt.io's `gcc_6
 The package carries the licence texts in `licenses/` (`LGPL-3.0-only.txt`, `GPL-3.0-only.txt`, `ICU.txt`) and Qt's SBOMs for the five Qt repositories it takes from in `licenses/qt/`, which name every third-party part inside those Qt libraries with its licence.
 
 Relinking: `p99-app` loads Qt from `lib/` beside it at run time (its RUNPATH is `/lib`), so any of those libraries can be replaced with your own build of Qt 6.13, changed or not, by putting it in `lib/` or on `LD_LIBRARY_PATH`. The app itself, with its Rust part, is built from this repository's source, which is MIT, so it can also be rebuilt and linked against a changed Qt with `ui/bin/package linux` and `P99_QT=<your Qt>`. Qt 6.13.0's source is at https://download.qt.io/official_releases/qt/6.13/6.13.0/ and https://code.qt.io/.
+
+### The Windows package
+
+The installer (`ui/bin/package windows`) carries Qt 6.12.1 from qt.io's `win64_mingw` build, unchanged, as DLLs beside `p99-app.exe`, with its plugins in `plugins/` (those in `ui/package/windows/plugins.txt`) and its QML modules in `qml/`, under LGPL-3.0-only as on Linux, and FFmpeg's DLLs as Qt Multimedia's build carries them, under LGPL-2.1-or-later. Beside them are the compiler's own libraries: `libgcc_s_seh-1.dll` and `libstdc++-6.dll` (GPL-3.0 with the GCC Runtime Library Exception 3.1) and `libwinpthread-1.dll` (MIT, the mingw-w64 project). `licenses/` holds the licence texts and Qt's SBOMs. Any of those DLLs can be replaced in the folder P99 is installed in, and the app can be rebuilt against a changed Qt with `ui/bin/package windows`. Qt 6.12.1's source is at https://download.qt.io/official_releases/qt/6.12/6.12.1/ and https://code.qt.io/.
+
+The installer is made with NSIS 3.13, under the zlib licence, whose small program and plug-ins are part of it.
 
 ### The macOS app
 
