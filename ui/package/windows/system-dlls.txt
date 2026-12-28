@@ -7,6 +7,7 @@ avrt.dll
 bcrypt.dll
 bcryptprimitives.dll
 cfgmgr32.dll
+combase.dll
 comctl32.dll
 comdlg32.dll
 crypt32.dll
@@ -29,6 +30,7 @@ mf.dll
 mfplat.dll
 mfreadwrite.dll
 mpr.dll
+mscms.dll
 msvcrt.dll
 ncrypt.dll
 netapi32.dll

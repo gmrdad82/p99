@@ -83,6 +83,7 @@ if(NOT P99_FIXTURE_ONLY)
             "CC_x86_64_pc_windows_gnu=${CMAKE_C_COMPILER}"
             "CXX_x86_64_pc_windows_gnu=${CMAKE_CXX_COMPILER}"
             "AR_x86_64_pc_windows_gnu=${CMAKE_AR}")
+        target_link_libraries(p99_ui_bridge INTERFACE bcrypt)
     endif()
 
     if(ANDROID)

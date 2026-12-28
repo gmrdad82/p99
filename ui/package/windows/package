@@ -24,14 +24,14 @@ took() {
 }
 
 version=$("$ui/package/version" windows) || fail 'ui/package/versions names no Windows version'
-for tool in cmake cargo rustup jq magick bsdtar wine unshare; do
+for tool in cmake ninja cargo rustup jq magick bsdtar wine unshare; do
   command -v "$tool" >/dev/null || fail "$tool is needed"
 done
 rustup target list --installed | grep -qx "$TARGET" || fail "the Rust target $TARGET is missing: rustup target add $TARGET"
 "$here/fetch" >/dev/null
 took fetch
 export P99_MINGW="$kit/mingw"
-export P99_QT_WINDOWS="$kit/qt/$QT/mingw_64"
+export P99_QT_WINDOWS="$kit/qt/$QT"
 qt=$P99_QT_WINDOWS
 gnu="$P99_MINGW/usr/bin/x86_64-w64-mingw32"
 
@@ -64,16 +64,19 @@ icon="$work/p99.ico"
 magick "$repo/assets/marks/icons/p99-rounded-1024.png" -filter Lanczos -strip -define icon:auto-resize=256,128,64,48,32,24,16 "$icon"
 qmake=$("$here/qmake" "$hostmake" "$qt" "$work/qmake")
 
-(cd "$repo" && cargo build --release --locked --bin p99 --target "$TARGET" --target-dir "$target") >"$logs/cli.log" 2>&1 &
+(cd "$repo" && CARGO_BUILD_BUILD_DIR="$target" cargo build --release --locked --bin p99 --target "$TARGET" --target-dir "$target") >"$logs/cli.log" 2>&1 &
 cli=$!
-if [ ! -f "$build/CMakeCache.txt" ]; then
-  cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$here/toolchain.cmake" \
+stamp=$(cat "$here/toolchain.cmake" "$here/downloads.txt" | sha256sum)
+if [ ! -f "$build/CMakeCache.txt" ] || [ "$(cat "$build/.kit" 2>/dev/null)" != "$stamp" ]; then
+  cmake --fresh -S "$ui" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$here/toolchain.cmake" \
     -DCMAKE_PREFIX_PATH="$qt" -DQT_HOST_PATH="$host" -DP99_QMAKE="$qmake" -DP99_WINDOWS_ICON="$icon" \
+    -DFETCHCONTENT_SOURCE_DIR_CXXQT="$kit/cxxqt" -DFETCHCONTENT_SOURCE_DIR_CORROSION="$kit/corrosion" \
     >"$logs/configure.log" 2>&1 \
-    || { kill "$cli" 2>/dev/null; tail -30 "$logs/configure.log"; fail "configure failed; $logs/configure.log"; }
+    || { kill "$cli" 2>/dev/null || true; tail -30 "$logs/configure.log"; fail "configure failed; $logs/configure.log"; }
+  printf '%s\n' "$stamp" >"$build/.kit"
 fi
-cmake --build "$build" -j "$(nproc)" >"$logs/app.log" 2>&1 \
-  || { kill "$cli" 2>/dev/null; tail -40 "$logs/app.log"; fail "the app did not build; $logs/app.log"; }
+CARGO_BUILD_BUILD_DIR="$build/cargo/build" cmake --build "$build" -j "$(nproc)" >"$logs/app.log" 2>&1 \
+  || { kill "$cli" 2>/dev/null || true; tail -40 "$logs/app.log"; fail "the app did not build; $logs/app.log"; }
 wait "$cli" || { tail -40 "$logs/cli.log"; fail "p99 did not build; $logs/cli.log"; }
 took build
 

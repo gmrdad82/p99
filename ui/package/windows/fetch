@@ -40,17 +40,24 @@ while read -r name sum bytes url; do
   fi
   checked "$file" "$sum" "$bytes" || fail "$file is not the pinned file ($bytes bytes, sha256 $sum); remove it and run this again"
   case "$name" in
-    *.7z) into="$kit/qt" ;;
+    runtime.7z) into="$kit/qt/$QT/bin" ;;
+    *.7z) into="$kit/qt/$QT" ;;
     *.deb) into="$kit/mingw" ;;
+    *.tar.gz) into="$kit/${name%.tar.gz}" ;;
     *) into="$kit" ;;
   esac
   [ "$(cat "$kit/downloads/$name.unpacked" 2>/dev/null)" != "$sum" ] || continue
   mkdir -p "$into"
   case "$name" in
     *.deb) bsdtar -xOf "$file" 'data.tar.*' | bsdtar -xf - -C "$into" ;;
+    *.tar.gz) bsdtar -xf "$file" --strip-components 1 -C "$into" ;;
     *) bsdtar -xf "$file" -C "$into" ;;
   esac || fail "$file does not unpack"
+  case "$name" in
+    g*.deb) grep -rlZ --binary-files=text '/usr/bin/x86_64-w64-mingw32-[al][sd]' "$kit/mingw/usr/bin" "$kit/mingw/usr/lib/gcc" \
+      | LC_ALL=C xargs -0r sed -i 's#/usr/bin/\(x86_64-w64-mingw32-\)\(as\|ld\)#/usr/p99/\1\2#g' ;;
+  esac
   printf '%s\n' "$sum" >"$kit/downloads/$name.unpacked"
 done <"$list"
-[ -n "$only" ] || [ -d "$kit/qt/$QT/mingw_64" ] || fail "the Qt archives hold no $QT/mingw_64"
+[ -n "$only" ] || [ -f "$kit/qt/$QT/bin/Qt6Core.dll" ] || fail "the Qt archives hold no bin/Qt6Core.dll"
 printf '%s\n' "$kit"

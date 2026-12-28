@@ -5,6 +5,7 @@ set(P99_MINGW_BIN "$ENV{P99_MINGW}/usr/bin/x86_64-w64-mingw32")
 set(CMAKE_C_COMPILER "${P99_MINGW_BIN}-gcc-posix")
 set(CMAKE_CXX_COMPILER "${P99_MINGW_BIN}-g++-posix")
 set(CMAKE_RC_COMPILER "${P99_MINGW_BIN}-windres")
+set(CMAKE_RC_FLAGS_INIT "--preprocessor=${P99_MINGW_BIN}-gcc-posix --preprocessor-arg=-E --preprocessor-arg=-xc-header --preprocessor-arg=-DRC_INVOKED")
 set(CMAKE_AR "${P99_MINGW_BIN}-ar" CACHE FILEPATH "")
 set(CMAKE_RANLIB "${P99_MINGW_BIN}-ranlib" CACHE FILEPATH "")
 

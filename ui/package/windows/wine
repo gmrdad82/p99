@@ -23,9 +23,7 @@ wineserver -w
 exit "$code"
 '
 keep=()
-for name in QT_QPA_PLATFORM QT_QUICK_BACKEND QSG_RHI_BACKEND QT_LOGGING_RULES P99_UPDATE_TEST_FEED; do
-  [ -z "${!name:-}" ] || keep+=("$name=${!name}")
-done
+[ -z "${P99_UPDATE_TEST_FEED:-}" ] || keep+=("P99_UPDATE_TEST_FEED=$P99_UPDATE_TEST_FEED")
 exec env -i PATH="$PATH" LANG=C.UTF-8 HOME="$own/home" XDG_CONFIG_HOME="$own/home/.config" XDG_DATA_HOME="$own/home/.local/share" \
   XDG_CACHE_HOME="$own/home/.cache" WINEPREFIX="$own/prefix" WINEDEBUG="${WINEDEBUG:--all}" \
   WINEDLLOVERRIDES='mscoree,mshtml,winemenubuilder.exe,winepulse.drv,winealsa.drv,wineoss.drv=' ${keep[@]+"${keep[@]}"} \

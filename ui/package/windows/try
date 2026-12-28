@@ -19,6 +19,7 @@ installed="$home/AppData/Local/Programs/P99"
 link="$home/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/P99.lnk"
 user="$own/prefix/user.reg"
 
+run reg add 'HKCU\Software\Wine\Drivers' /v Graphics /d null /f >/dev/null 2>&1 || fail 'Wine kept its screen driver'
 run "$(windows "$setup")" /S >"$own/install.log" 2>&1 || fail "the installer ended with $?; $own/install.log"
 for file in p99-app.exe p99.exe p99.ico uninstall.exe; do
   [ -f "$installed/$file" ] || fail "the installer left no $file"
@@ -35,11 +36,13 @@ printf '  installs, and p99 answers\n'
 
 if [ -z "${P99_TRY_NO_APP:-}" ]; then
   picture="$own/board.png"
-  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software run "$program\\p99-app.exe" --demo "shot=$(windows "$picture")" >"$own/app.log" 2>&1 \
+  printf '%s\r\n' 'set QT_QPA_PLATFORM=windows' 'set QT_QUICK_BACKEND=software' 'set QT_FORCE_STDERR_LOGGING=1' \
+    "\"$program\\p99-app.exe\" --demo \"shot=$(windows "$picture")\"" 'exit %errorlevel%' >"$own/app.bat"
+  run cmd /c "$(windows "$own/app.bat")" >"$own/app.log" 2>&1 \
     || fail "the app ended with $?; $own/app.log"
   [ -s "$picture" ] || fail "the app drew no picture; $own/app.log"
   [ "$(magick identify -format '%k' "$picture")" -gt 64 ] || fail "the picture of the board is empty: $picture"
-  printf '  the app draws the board: %s\n' "$picture"
+  printf '  the app starts through qwindows.dll and draws the board: %s\n' "$picture"
 fi
 
 run "$(windows "$setup")" /S >"$own/again.log" 2>&1 || fail "installing over itself ended with $?; $own/again.log"

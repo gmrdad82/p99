@@ -11,3 +11,5 @@ binutils.deb b53f4a091b16a0d0952b8e3bd6027931641386258f96b37db1f0c62c787221d3 34
 mingw-dev.deb 0bf89cf7454cccb49cd2a46a6f7b33896f6ae3a1a2fe33e02c40be6155bbb385 4871860 https://deb.debian.org/debian/pool/main/m/mingw-w64/mingw-w64-x86-64-dev_12.0.0-5_all.deb
 mingw-common.deb 97dce5d0d8aff1cade4786ad4ef5078345477a598829afcac2e7f2fbc5399990 5792084 https://deb.debian.org/debian/pool/main/m/mingw-w64/mingw-w64-common_12.0.0-5_all.deb
 nsis.zip ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8 2363925 https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip
+cxxqt.tar.gz 0fbefef783f277d13a7089fe421a65e13d6f933fd97048357e810de94b8b16d5 9489 https://codeload.github.com/KDAB/cxx-qt-cmake/tar.gz/64e63f560737b3b7f85ef8267c5918e4b8176d5a
+corrosion.tar.gz 30162b772183eb3456a327c61fe6319de2c3f633375ea6d1c418999841f6903b 91990 https://codeload.github.com/corrosion-rs/corrosion/tar.gz/a1a1aaa057a5da656c06c3d8505b767a4e941709
