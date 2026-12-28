@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ui="$(cd "$here/../.." && pwd)"
+repo="$(cd "$ui/.." && pwd)"
+QT=6.12.1
+TARGET=x86_64-pc-windows-gnu
+kit="${P99_WINDOWS_KIT:-$HOME/.local/opt/p99-windows}"
+host="${P99_QT_HOST:-/usr}"
+work="${P99_PACKAGE_DIR:-$repo/tmp/package/windows}"
+export P99_WINDOWS_KIT="$kit"
+export PATH="$HOME/.cargo/bin:$PATH"
+
+fail() { printf 'package windows: %s\n' "$1" >&2; exit 1; }
+
+clock=$(date +%s%N)
+total=$clock
+took() {
+  local now
+  now=$(date +%s%N)
+  printf '  %-10s %6.1f s\n' "$1" "$(( (now - clock) / 1000000 ))e-3"
+  clock=$now
+}
+
+version=$("$ui/package/version" windows) || fail 'ui/package/versions names no Windows version'
+for tool in cmake cargo rustup jq magick bsdtar wine unshare; do
+  command -v "$tool" >/dev/null || fail "$tool is needed"
+done
+rustup target list --installed | grep -qx "$TARGET" || fail "the Rust target $TARGET is missing: rustup target add $TARGET"
+"$here/fetch" >/dev/null
+took fetch
+export P99_MINGW="$kit/mingw"
+export P99_QT_WINDOWS="$kit/qt/$QT/mingw_64"
+qt=$P99_QT_WINDOWS
+gnu="$P99_MINGW/usr/bin/x86_64-w64-mingw32"
+
+hostmake=''
+for name in "$host/bin/qmake6" "$host/bin/qmake"; do
+  if [ -x "$name" ]; then hostmake=$name; break; fi
+done
+[ -n "$hostmake" ] || fail "no Qt for this machine at $host (set P99_QT_HOST)"
+[ "$("$hostmake" -query QT_VERSION)" = "$QT" ] || fail "the Qt at $host is $("$hostmake" -query QT_VERSION); its tools must be $QT, as the Qt for Windows is (set P99_QT_HOST)"
+
+imports() { "$gnu-objdump" -p "$1" | sed -n 's/^[[:space:]]*DLL Name: *//p' | tr -d '\r'; }
+runtime() { if grep -qiE '^(ucrtbase|api-ms-win-crt-)'; then echo ucrt; else echo msvcrt; fi; }
+ours=$(printf '#include <_mingw.h>\n' | "$gnu-gcc-posix" -dM -E - | grep -q '#define _UCRT' && echo ucrt || echo msvcrt)
+theirs=$(imports "$qt/bin/Qt6Core.dll" | runtime)
+[ "$ours" = "$theirs" ] || fail "the compiler builds for the $ours C runtime and Qt for $theirs: one program takes one"
+
+build="$work/build"
+logs="$work/logs"
+stage="$work/stage"
+out="$work/out/$version"
+target="$work/target"
+mkdir -p "$logs"
+printf 'P99 %s for windows-x86_64, Qt %s, %s\n' "$version" "$QT" "$ours"
+export P99_BUILD="${P99_BUILD:-$(git -C "$repo" rev-parse --short=12 HEAD 2>/dev/null || echo unknown).$(date +%s)}"
+printf 'build %s\n' "$P99_BUILD"
+export CC_x86_64_pc_windows_gnu="$gnu-gcc-posix" CXX_x86_64_pc_windows_gnu="$gnu-g++-posix" AR_x86_64_pc_windows_gnu="$gnu-ar"
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$gnu-gcc-posix"
+
+icon="$work/p99.ico"
+magick "$repo/assets/marks/icons/p99-rounded-1024.png" -filter Lanczos -strip -define icon:auto-resize=256,128,64,48,32,24,16 "$icon"
+qmake=$("$here/qmake" "$hostmake" "$qt" "$work/qmake")
+
+(cd "$repo" && cargo build --release --locked --bin p99 --target "$TARGET" --target-dir "$target") >"$logs/cli.log" 2>&1 &
+cli=$!
+if [ ! -f "$build/CMakeCache.txt" ]; then
+  cmake -S "$ui" -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$here/toolchain.cmake" \
+    -DCMAKE_PREFIX_PATH="$qt" -DQT_HOST_PATH="$host" -DP99_QMAKE="$qmake" -DP99_WINDOWS_ICON="$icon" \
+    >"$logs/configure.log" 2>&1 \
+    || { kill "$cli" 2>/dev/null; tail -30 "$logs/configure.log"; fail "configure failed; $logs/configure.log"; }
+fi
+cmake --build "$build" -j "$(nproc)" >"$logs/app.log" 2>&1 \
+  || { kill "$cli" 2>/dev/null; tail -40 "$logs/app.log"; fail "the app did not build; $logs/app.log"; }
+wait "$cli" || { tail -40 "$logs/cli.log"; fail "p99 did not build; $logs/cli.log"; }
+took build
+
+rm -rf "$stage" "$work/install"
+cmake --install "$build" --strip --prefix "$work/install" >"$logs/install.log" 2>&1 || fail "cmake --install failed; $logs/install.log"
+mkdir -p "$stage/plugins" "$stage/qml"
+cp "$work/install/bin/p99-app.exe" "$stage/p99-app.exe"
+cp "$target/$TARGET/release/p99.exe" "$stage/p99.exe"
+cp "$icon" "$stage/p99.ico"
+
+"$("$hostmake" -query QT_HOST_LIBEXECS)/qmlimportscanner" -rootPath "$ui/qml/P99" -rootPath "$ui/desktop" -importPath "$qt/qml" >"$work/imports.json" 2>"$logs/imports.log"
+jq -r --arg qml "$qt/qml/" '.[] | select(.type == "module") | .path // empty | select(startswith($qml))' "$work/imports.json" \
+  | sort -u | grep -Ev '/Controls/(Fusion|Material|Imagine|Universal|FluentWinUI3|Windows)(/|$)' >"$work/modules.txt"
+[ -s "$work/modules.txt" ] || fail "the QML import scan found no modules; $logs/imports.log"
+while IFS= read -r module; do
+  rel=${module#"$qt/qml/"}
+  (cd "$module" && find . -mindepth 1 \( -type d \( -name designer -o -exec test -e '{}/qmldir' \; \) -prune \) \
+    -o \( -type f ! -name '*.qmltypes' ! -name '*.a' ! -name '*.prl' -print \)) | while IFS= read -r file; do
+    mkdir -p "$stage/qml/$rel/$(dirname "$file")"
+    cp -L "$module/$file" "$stage/qml/$rel/$file"
+  done
+done <"$work/modules.txt"
+
+while IFS= read -r plugin; do
+  case $plugin in ''|'#'*) continue ;; esac
+  [ -f "$qt/plugins/$plugin" ] || fail "the kit has no plugins/$plugin"
+  mkdir -p "$stage/plugins/$(dirname "$plugin")"
+  cp -L "$qt/plugins/$plugin" "$stage/plugins/$plugin"
+done <"$here/plugins.txt"
+
+system() { grep -qx -f <(sed -e '/^#/d' -e '/^$/d' -e 's/[.]/[.]/g' -e 's/[*]/.*/g' "$here/system-dlls.txt") <<<"$1"; }
+programs() { find "$stage" -type f \( -name '*.exe' -o -name '*.dll' \); }
+declare -A known=()
+while :; do
+  before=${#known[@]}
+  while IFS= read -r name; do
+    low=${name,,}
+    [ -z "${known[$low]:-}" ] || continue
+    if [ -f "$qt/bin/$name" ]; then
+      cp -L "$qt/bin/$name" "$stage/$name"
+    elif ! system "$low"; then
+      fail "something in the package needs $name, which is neither in the Qt kit nor in ui/package/windows/system-dlls.txt"
+    fi
+    known[$low]=1
+  done < <(programs | while IFS= read -r program; do imports "$program"; done | sort -u)
+  [ "${#known[@]}" -gt "$before" ] || break
+done
+mixed=$(programs | while IFS= read -r program; do [ "$(imports "$program" | runtime)" = "$ours" ] || printf '%s ' "${program#"$stage/"}"; done)
+[ -z "$mixed" ] || fail "these take another C runtime than $ours: $mixed"
+
+printf '[Paths]\nPrefix = .\nPlugins = plugins\nQmlImports = qml\n' >"$stage/qt.conf"
+printf '%s\n' "$P99_BUILD" >"$stage/build"
+mkdir -p "$stage/licenses/qt"
+cp "$repo/LICENSE" "$stage/licenses/LICENSE"
+cp "$repo/NOTICE" "$stage/licenses/NOTICE"
+cp "$ui/NOTICE.md" "$stage/licenses/NOTICE-app.md"
+cp "$ui/qml/P99/fonts/OFL.txt" "$stage/licenses/OFL.txt"
+cp "$ui/package/licenses/LGPL-3.0-only.txt" "$ui/package/licenses/GPL-3.0-only.txt" "$stage/licenses/"
+for sbom in qtbase qtdeclarative qtmultimedia qtsvg; do cp "$qt/sbom/$sbom-"*[0-9].spdx "$stage/licenses/qt/"; done
+took stage
+
+setup="$out/p99-app/windows/$version/P99-$version-setup.exe"
+"$here/installer" "$version" "$stage" "$work/nsis" "$setup" >/dev/null
+took installer
+"$here/try" "$setup" "$version" "$work/try"
+took try
+
+printf '\n%s\n' "$setup"
+printf '  %s packed, %s unpacked, %s files\n' "$(du -h "$setup" | cut -f1)" "$(du -sh "$stage" | cut -f1)" "$(find "$stage" -type f | wc -l)"
+printf '  libraries: %s\n' "$(cd "$stage" && ls -- *.dll | tr '\n' ' ')"
+printf '  total %.1f s\n' "$(( ($(date +%s%N) - total) / 1000000 ))e-3"
+cat <<EOF
+
+It is not signed: Windows says its publisher is unknown. Next, sign the update list with the release key:
+  RELEASE_SIGNING_KEY=<minisign secret key> ui/package/sign windows $out
+EOF

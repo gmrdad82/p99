@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
+All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Windows (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
 ## Android 1.0.50
 
@@ -21,6 +21,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 ## macOS 1.7.59
 
 - Every space logo has a thin outline, lighter on the dark theme and darker on the light one, so it stands out from what is behind it.
+
+## Windows 1.7.59
+
+- P99 for Windows has its own lane: one installer with the app, `p99` and the P99 skill, for you alone, with no administrator. It is built and tried on Linux under Wine; it is not signed and has not run on a real Windows yet.
 
 ## Android 1.0.49
 

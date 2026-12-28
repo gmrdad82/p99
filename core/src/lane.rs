@@ -1,5 +1,6 @@
 pub const LINUX: &str = env!("P99_LANE_LINUX");
 pub const MACOS: &str = env!("P99_LANE_MACOS");
+pub const WINDOWS: &str = env!("P99_LANE_WINDOWS");
 pub const WEB: &str = env!("P99_LANE_WEB");
 pub const ANDROID: &str = env!("P99_LANE_ANDROID");
 pub const IOS: &str = env!("P99_LANE_IOS");
@@ -10,6 +11,13 @@ pub const NAME: &str = "macos";
 pub const VERSION: &str = MACOS;
 #[cfg(target_os = "macos")]
 pub const SHOWN: &str = concat!(env!("P99_LANE_MACOS"), " (macos)");
+
+#[cfg(windows)]
+pub const NAME: &str = "windows";
+#[cfg(windows)]
+pub const VERSION: &str = WINDOWS;
+#[cfg(windows)]
+pub const SHOWN: &str = concat!(env!("P99_LANE_WINDOWS"), " (windows)");
 
 #[cfg(target_os = "ios")]
 pub const NAME: &str = "ios";
@@ -25,19 +33,20 @@ pub const VERSION: &str = ANDROID;
 #[cfg(target_os = "android")]
 pub const SHOWN: &str = concat!(env!("P99_LANE_ANDROID"), " (android)");
 
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android", windows)))]
 pub const NAME: &str = "linux";
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android", windows)))]
 pub const VERSION: &str = LINUX;
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android", windows)))]
 pub const SHOWN: &str = concat!(env!("P99_LANE_LINUX"), " (linux)");
 
-pub const NAMES: [&str; 5] = ["linux", "macos", "web", "android", "ios"];
+pub const NAMES: [&str; 6] = ["linux", "macos", "windows", "web", "android", "ios"];
 
 pub fn of(name: &str) -> Option<&'static str> {
     match name {
         "linux" => Some(LINUX),
         "macos" => Some(MACOS),
+        "windows" => Some(WINDOWS),
         "web" => Some(WEB),
         "android" => Some(ANDROID),
         "ios" => Some(IOS),

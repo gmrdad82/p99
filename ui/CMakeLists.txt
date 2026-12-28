@@ -16,6 +16,8 @@ elseif(IOS)
     set(P99_LANE ios)
 elseif(APPLE)
     set(P99_LANE macos)
+elseif(WIN32)
+    set(P99_LANE windows)
 else()
     set(P99_LANE linux)
 endif()
@@ -54,6 +56,10 @@ if(NOT P99_FIXTURE_ONLY)
         endif()
     endif()
 
+    if(MINGW)
+        set(Rust_CARGO_TARGET x86_64-pc-windows-gnu)
+    endif()
+
     include(FetchContent)
     FetchContent_Declare(CxxQt GIT_REPOSITORY https://github.com/KDAB/cxx-qt-cmake.git GIT_TAG 0.10.0)
     FetchContent_MakeAvailable(CxxQt)
@@ -70,6 +76,13 @@ if(NOT P99_FIXTURE_ONLY)
         corrosion_set_env_vars(p99_ui_bridge "IPHONEOS_DEPLOYMENT_TARGET=${P99_APPLE_MIN}")
     elseif(APPLE)
         corrosion_set_env_vars(p99_ui_bridge "MACOSX_DEPLOYMENT_TARGET=${P99_APPLE_MIN}")
+    endif()
+
+    if(MINGW)
+        corrosion_set_env_vars(p99_ui_bridge
+            "CC_x86_64_pc_windows_gnu=${CMAKE_C_COMPILER}"
+            "CXX_x86_64_pc_windows_gnu=${CMAKE_CXX_COMPILER}"
+            "AR_x86_64_pc_windows_gnu=${CMAKE_AR}")
     endif()
 
     if(ANDROID)

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+fail() { printf 'wine: %s\n' "$1" >&2; exit 1; }
+[ $# -ge 2 ] || { echo 'usage: ui/package/windows/wine <folder of its own> <program> [argument...]' >&2; exit 2; }
+for tool in wine wineserver prlimit timeout unshare; do
+  command -v "$tool" >/dev/null || fail "$tool is needed"
+done
+case "$1" in /*) ;; *) fail "$1 is not a full path" ;; esac
+case "$1/" in /tmp/*) fail 'Wine gets a /tmp of its own, which hides this folder' ;; esac
+own=$1
+shift
+mkdir -p "$own/home" "$own/prefix" "$own/tmp"
+chmod 700 "$own/tmp"
+inside='
+bound=$1
+shift
+mount --bind "$bound" /tmp || exit 97
+XDG_RUNTIME_DIR=/tmp wine "$@"
+code=$?
+wineserver -k
+wineserver -w
+exit "$code"
+'
+keep=()
+for name in QT_QPA_PLATFORM QT_QUICK_BACKEND QSG_RHI_BACKEND QT_LOGGING_RULES P99_UPDATE_TEST_FEED; do
+  [ -z "${!name:-}" ] || keep+=("$name=${!name}")
+done
+exec env -i PATH="$PATH" LANG=C.UTF-8 HOME="$own/home" XDG_CONFIG_HOME="$own/home/.config" XDG_DATA_HOME="$own/home/.local/share" \
+  XDG_CACHE_HOME="$own/home/.cache" WINEPREFIX="$own/prefix" WINEDEBUG="${WINEDEBUG:--all}" \
+  WINEDLLOVERRIDES='mscoree,mshtml,winemenubuilder.exe,winepulse.drv,winealsa.drv,wineoss.drv=' ${keep[@]+"${keep[@]}"} \
+  prlimit --core=1:1 -- timeout "${P99_WINE_LIMIT:-300}" \
+  unshare -Urmn --pid --fork --kill-child --mount-proc sh -c "$inside" sh "$own/tmp" "$@"

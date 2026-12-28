@@ -67,6 +67,7 @@ pub fn lane_of(platform: &str) -> &str {
     match platform {
         "linux-x86_64" => "linux",
         "macos-arm64" => "macos",
+        "windows-x86_64" => "windows",
         other => other,
     }
 }
@@ -818,9 +819,10 @@ fn quiet(_command: &mut std::process::Command) {
     }
 }
 
-fn launch(installer: &Path) -> Result<(), String> {
+fn launch(installer: &Path, open: bool) -> Result<(), String> {
     let mut run = std::process::Command::new(installer);
     run.arg("/S")
+        .args(open.then_some("/OPEN"))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
@@ -882,7 +884,12 @@ pub fn apply_staged_at_start(source: &Source) -> Result<Option<String>, String> 
                 return Ok(None);
             }
             crate::paths::write_private(&marker, now().to_string().as_bytes())?;
-            launch(&staged)?;
+            let open = source
+                .exe
+                .as_deref()
+                .and_then(Path::file_stem)
+                .is_some_and(|name| name == APP);
+            launch(&staged, open)?;
         }
     }
     Ok(Some(ready.version))

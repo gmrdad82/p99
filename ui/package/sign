@@ -13,12 +13,13 @@ fail() { printf 'sign: %s\n' "$1" >&2; exit 1; }
 hex() { od -An -tx1 | tr -d ' \n'; }
 size() { wc -c <"$1" | tr -d '[:space:]'; }
 
-usage='usage: RELEASE_SIGNING_KEY=<minisign secret key> ui/package/sign linux <tmp/package/linux/out/X.Y> | macos <tmp/package/macos>'
+usage='usage: RELEASE_SIGNING_KEY=<minisign secret key> ui/package/sign linux <tmp/package/linux/out/X.Y> | macos <tmp/package/macos> | windows <tmp/package/windows/out/X.Y.Z>'
 lane=${1:-}
 out=${2:-}
 case "$lane" in
   linux) platform=linux-x86_64 ;;
   macos) platform=macos-arm64 ;;
+  windows) platform=windows-x86_64 ;;
   *) fail "$usage" ;;
 esac
 [ -n "$out" ] && [ -d "$out" ] || fail "$usage"
@@ -29,6 +30,10 @@ if [ "$lane" = linux ]; then
   [ "${out##*/}" = "$version" ] || fail "$out is not the Linux $version release; run ui/bin/package linux first"
   key="$folder/p99-app-v$version-$platform.tar.gz"
   [ -f "$out/$key" ] || fail "$out/$key is missing; run ui/bin/package linux first"
+elif [ "$lane" = windows ]; then
+  [ "${out##*/}" = "$version" ] || fail "$out is not the Windows $version release; run ui/bin/package windows first"
+  key="$folder/P99-$version-setup.exe"
+  [ -f "$out/$key" ] || fail "$out/$key is missing; run ui/bin/package windows first"
 else
   key="$folder/P99-macos-arm64.app.zip"
   [ -f "$out/P99-$version-macos-arm64.zip" ] && [ -f "$out/P99-$version-macos-arm64.dmg" ] \
@@ -107,23 +112,25 @@ fi
 entry() {
   local file=$1
   jq -n --arg url "$base/$file" --arg sha "$(openssl dgst -sha256 -r "$out/$file" | cut -d ' ' -f 1)" --argjson size "$(size "$out/$file")" --arg lane "$lane" \
-    '{url: $url, sha256: $sha, size: $size} as $a | $a + (if $lane == "macos" then {app: $a} else {} end)'
+    '{url: $url, sha256: $sha, size: $size} as $a | $a + (if $lane == "macos" then {app: $a} elif $lane == "windows" then {bundle: $a} else {} end)'
 }
 jq -n --arg v "$version" --arg lane "$lane" --argjson issued "$issued" --arg p "$platform" \
   --arg notes "$base/$folder/NOTES.md" --argjson entry "$(entry "$key")" --arg before "$BEFORE_LANES" \
   '{app: "p99-app", lane: $lane, release: $v, version: ($before + "+" + $v), issued: $issued, notes: $notes,
     platforms: {($p): $entry}}' >"$out/$list"
-jq -n --arg bridge "$BRIDGE" --argjson issued "$issued" --arg p "$platform" \
+[ "$lane" = windows ] || jq -n --arg bridge "$BRIDGE" --argjson issued "$issued" --arg p "$platform" \
   --arg notes "$base/$folder/NOTES.md" --argjson entry "$(entry "$bridge")" \
   '{app: "p99-app", version: $bridge, issued: $issued, notes: $notes, platforms: {($p): $entry}}' >"$out/$legacy"
 sign "$out/$key" "timestamp:$issued	file:${key##*/}	lane:$lane	version:$version	date:$day"
 [ "$bridge" = "$key" ] || sign "$out/$bridge" "timestamp:$issued	file:${bridge##*/}	lane:$lane	version:$version	date:$day"
 sign "$out/$list" "timestamp:$issued	file:$list	app:p99-app	lane:$lane	version:$version	date:$day"
-sign "$out/$legacy" "timestamp:$issued	file:$legacy	app:p99-app	lane:$lane	version:$version	date:$day"
-for file in "$key" "$bridge" "$list" "$legacy"; do
+[ "$lane" = windows ] || sign "$out/$legacy" "timestamp:$issued	file:$legacy	app:p99-app	lane:$lane	version:$version	date:$day"
+signed=("$key" "$bridge" "$list" "$legacy")
+[ "$lane" != windows ] || signed=("$key" "$list")
+for file in "${signed[@]}"; do
   verify "$out/$file" "$out/$file.minisig" || fail "$file.minisig does not verify against $pinned"
 done
-printf 'signed %s, %s and %s for P99 %s %s; all verify against %s\n' "$list" "$legacy" "${key##*/}" "$lane" "$version" "$pinned"
+printf 'signed %sfor P99 %s %s; all verify against %s\n' "$(printf '%s, ' "${signed[@]##*/}")" "$lane" "$version" "$pinned"
 
 r2() { printf '    worker/node_modules/.bin/wrangler r2 object put "%s/%s" --remote --file "%s" --content-type "%s"\n' "$bucket" "$1" "$out/$1" "$2"; }
 if [ "$lane" = linux ]; then
@@ -133,12 +140,23 @@ $(r2 "$bridge" application/gzip)
 $(r2 "$bridge.minisig" 'text/plain; charset=utf-8')"
   last="$(r2 p99/install.sh 'text/x-shellscript; charset=utf-8')"
   next="Then: curl -fsSL $base/p99/install.sh | sh"
+elif [ "$lane" = windows ]; then
+  files="$(r2 "$key" application/vnd.microsoft.portable-executable)
+$(r2 "$key.minisig" 'text/plain; charset=utf-8')"
+  next="The installer for first installs: $base/$key"
+  last=''
 else
   files="$(r2 "$key" application/zip)
 $(r2 "$key.minisig" 'text/plain; charset=utf-8')
 $(r2 "$folder/P99-$version-macos-arm64.dmg" application/x-apple-diskimage)"
   next="The disk image for first installs: $base/$folder/P99-$version-macos-arm64.dmg"
   last=''
+fi
+older=''
+if [ "$lane" != windows ]; then
+  older="$(r2 "$legacy.minisig" 'text/plain; charset=utf-8')
+$(r2 "$legacy" application/json)
+"
 fi
 cat <<EOF
 
@@ -148,9 +166,7 @@ $files
 $(r2 "$folder/NOTES.md" 'text/markdown; charset=utf-8')
 $(r2 "$list.minisig" 'text/plain; charset=utf-8')
 $(r2 "$list" application/json)
-$(r2 "$legacy.minisig" 'text/plain; charset=utf-8')
-$(r2 "$legacy" application/json)
-$last
+$older$last
   '
 $next
 EOF
