@@ -31,7 +31,8 @@ grep -q "\"DisplayVersion\"=\"$version\"" "$user" || fail "Windows does not list
 program='C:\users\'"${home##*/}"'\AppData\Local\Programs\P99'
 said=$(run "$program\\p99.exe" --version 2>/dev/null | tr -d '\r' | head -1)
 [ "$said" = "p99 $version (windows)" ] || fail "the installed p99 says '$said', not 'p99 $version (windows)'"
-run "$program\\p99.exe" --demo list 2>/dev/null | grep -q 'BUG-' || fail 'p99 --demo list shows no card'
+run "$program\\p99.exe" --demo list >"$own/list.log" 2>&1 || fail "p99 --demo list ended with $?; $own/list.log"
+grep -q 'BUG-' "$own/list.log" || fail "p99 --demo list shows no card; $own/list.log"
 printf '  installs, and p99 answers\n'
 
 if [ -z "${P99_TRY_NO_APP:-}" ]; then
