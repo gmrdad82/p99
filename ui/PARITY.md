@@ -103,7 +103,7 @@ Width classes: **wide** 1200 px and up, **medium** 700–1199 px, **narrow** und
 | Lane, assignee, due (clear inside the pill) | meta rows | done |
 | Mark note | under the meta rows | done |
 | Markdown, tables included | `MdView` | done |
-| Select and copy the text of a description or a comment: on a phone or tablet press and hold a word, pull the two handles over any paragraphs, Copy or Select all, a tap elsewhere or Back lets go; on a computer drag, double click, `Ctrl`+`A` and `Ctrl`+`C` (`⌘` on a Mac). The copy is plain text with its list signs and line breaks | `MdView`, `TextPick.qml`, `tst_textpick.qml`; the web board uses the browser's own | done |
+| Select and copy the text of a description or a comment: on a phone or tablet press and hold a word, pull the two handles over any paragraphs, Copy or Select all, a copy, a tap elsewhere or Back lets go; on a computer drag, double click, `Ctrl`+`A` and `Ctrl`+`C` (`⌘` on a Mac), and the copy lets go. The copy is plain text with its list signs and line breaks | `MdView`, `TextPick.qml`, `tst_textpick.qml`; the web board uses the browser's own | done |
 | Comments and changes, replies, reactions, mentions | | done |
 | A voice note: the microphone beside the paperclip records and stops, then play, discard or send; the arrow sends at once; five minutes at most; a player with its length in the discussion (`Voices.qml`, `VoiceRow.qml`, `VoicePlayer.qml`) | the comment box, the discussion | done |
 | Attachments: picker, viewer, Android `content://` | | done |

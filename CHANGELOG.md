@@ -2,6 +2,26 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Windows (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.62
+
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
+
+## macOS 1.7.62
+
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
+
+## Windows 1.7.62
+
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
+
+## Android 1.0.54
+
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
+
+## iOS 1.0.50
+
+- After you copy text from a card, the selection goes away by itself, also when the card was refreshed while you were selecting.
+
 ## Linux 1.7.61
 
 - The text of a description and of a comment can be selected with the mouse and copied: drag over it, or double-click a word, then press Ctrl+C. Ctrl+A takes all of it.
