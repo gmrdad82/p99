@@ -4,7 +4,7 @@ import P99
 Item {
     id: note
     property var said: ({})
-    property Item view: null
+    property Flickable view: null
     readonly property bool plan: !!said.plan
     readonly property int pad: plan ? Theme.gapMedium : 0
     readonly property int column: Theme.glyph(28)
@@ -60,6 +60,7 @@ Item {
         size: note.plan ? Theme.body : Theme.body - 1
         tone: note.plan ? "ink" : "soft"
         sites: true
+        view: note.view
         blocks: note.said.blocks || []
         files: held.files
         onFileAsked: id => Backend.openAttachment(id, held.beside)

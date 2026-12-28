@@ -50,6 +50,7 @@ LaneMarks 1.0 LaneMarks.qml
 Mark 1.0 Mark.qml
 MenuPanel 1.0 MenuPanel.qml
 MdView 1.0 MdView.qml
+TextPick 1.0 TextPick.qml
 MentionPicker 1.0 MentionPicker.qml
 MeView 1.0 MeView.qml
 DonePeriod 1.0 DonePeriod.qml

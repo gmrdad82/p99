@@ -676,6 +676,7 @@ Rectangle {
             MdView {
                 visible: !Nav.editing
                 width: parent.width
+                view: scroller
                 sites: detail.card ? detail.card.reporterAgent : false
                 blocks: detail.card ? detail.card.blocks : []
             }
@@ -905,6 +906,7 @@ Rectangle {
                             y: Theme.fit(22) + 2
                             width: parent.width - x
                             size: Theme.body
+                            view: scroller
                             sites: entry.model.agent
                             blocks: entry.model.type === "comment" ? JSON.parse(entry.model.blocks) : []
                             files: held.files

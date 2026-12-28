@@ -1022,7 +1022,7 @@ FocusScope {
             objectName: "edge-swipe"
             z: 58
             height: parent.height
-            live: Theme.platform === "ios" && !Carry.active && (keys.layered() || root.cardOpen || Nav.view !== "board" && !(Nav.view === "door" && Backend.spaces.count === 0 && doorView.step === "start"))
+            live: Theme.platform === "ios" && !Carry.active && !(Nav.textPick && Nav.textPick.dragging) && (keys.layered() || root.cardOpen || Nav.view !== "board" && !(Nav.view === "door" && Backend.spaces.count === 0 && doorView.step === "start"))
             onBack: keys.closeTop()
         }
         Toast {
@@ -1163,6 +1163,7 @@ FocusScope {
             if (Nav.spaceSheet) { Nav.spaceSheet = false; return true }
             if (Nav.projectSheet) { Nav.projectSheet = false; return true }
             if (Nav.composing) { Nav.composing = false; return true }
+            if (Nav.textPick && Nav.textPick.any) { Nav.textPick.drop(); return true }
             if (Nav.openKey.length) {
                 if (!Nav.editing && detailLoader.item && detailLoader.item.mentioning)
                     detailLoader.item.hush()
