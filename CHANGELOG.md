@@ -16,6 +16,10 @@ All notable changes to P99 are listed here, newest first. From 1.0 each lane has
 
 - On a computer that draws without a graphics card, the bar at the top keeps its own colour instead of turning black, and an open card has clean corners.
 
+## Android 1.0.52
+
+- A notification says only what happened, because the picture beside it already shows who did it and with which agent. A person without a photo keeps the name in the text.
+
 ## Android 1.0.51
 
 - A notification starts with the person's name in bold, and names the agent that acted for them: Claude or Codex.

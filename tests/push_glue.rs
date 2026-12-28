@@ -293,12 +293,30 @@ fn the_android_banner_has_the_name_in_bold_and_says_which_agent_acts() {
         );
         assert!(agents.contains(&format!("\"sign\":\"{sign}\"")), "{sign}");
     }
-    assert!(push.contains(".setContentText(told(who, body))"));
+    assert!(push.contains("? happened(who, body) : told(who, body))"));
     assert!(push.contains("whole.setBigContentTitle(signed(who));"));
     let signed = between(&push, "static String signed(", "\n    }");
     assert!(signed.contains("who.endsWith(\" \" + CLAUDE) ? who + \" Claude\" : who"));
     let told = between(&push, "CharSequence told(", "\n    }");
     assert!(told.contains("new StyleSpan(Typeface.BOLD), 0, named(who)"));
+}
+
+#[test]
+fn an_android_banner_with_a_photo_says_only_what_happened() {
+    let push = read("ui/android/src/com/pitomd/p99/P99Push.java");
+    let show = between(&push, "public static void show(", "\n    }");
+    let photo = show.find("picture(context").unwrap();
+    let pictured = show
+        .find("boolean pictured = named && face != null;")
+        .unwrap();
+    let initials = show.find("face(context, data.get(\"initials\")").unwrap();
+    assert!(
+        photo < pictured && pictured < initials,
+        "initials alone keep the name"
+    );
+    assert!(show.contains("if (named && !pictured)"));
+    let happened = between(&push, "static String happened(", "\n    }");
+    assert!(happened.contains("\"^(Moved|Assigned|Set) it \", \"$1 \""));
 }
 
 #[test]
