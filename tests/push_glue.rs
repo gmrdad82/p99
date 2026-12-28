@@ -283,6 +283,25 @@ fn the_android_banner_reads_what_the_worker_sends_and_mark_as_read_is_declared()
 }
 
 #[test]
+fn the_android_banner_has_the_name_in_bold_and_says_which_agent_acts() {
+    let push = read("ui/android/src/com/pitomd/p99/P99Push.java");
+    let agents = read("worker/src/agents.js");
+    for (name, sign, code) in [("CLAUDE", "✻", "\\u273B"), ("CODEX", "⬡", "\\u2B21")] {
+        assert!(
+            push.contains(&format!("String {name} = \"{code}\";")),
+            "{name}"
+        );
+        assert!(agents.contains(&format!("\"sign\":\"{sign}\"")), "{sign}");
+    }
+    assert!(push.contains(".setContentText(told(who, body))"));
+    assert!(push.contains("whole.setBigContentTitle(signed(who));"));
+    let signed = between(&push, "static String signed(", "\n    }");
+    assert!(signed.contains("who.endsWith(\" \" + CLAUDE) ? who + \" Claude\" : who"));
+    let told = between(&push, "CharSequence told(", "\n    }");
+    assert!(told.contains("new StyleSpan(Typeface.BOLD), 0, named(who)"));
+}
+
+#[test]
 fn android_counts_one_for_each_card_that_waits_and_sets_no_number_of_its_own() {
     let push = read("ui/android/src/com/pitomd/p99/P99Push.java");
     assert!(!push.contains("setNumber("));
