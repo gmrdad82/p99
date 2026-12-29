@@ -742,7 +742,7 @@ FocusScope {
         Connections {
             target: Nav
             function onOpenKeyChanged() { if (!Backend.renaming) root.dropKeyboard() }
-            function onViewChanged() { if (Nav.view !== "search") root.dropKeyboard() }
+            function onViewChanged() { if (Nav.view !== "search" && !Nav.stillTyping) root.dropKeyboard() }
             function onSheetChanged() { if (!Nav.sheet.length) root.dropKeyboard() }
             function onComposingChanged() { if (!Nav.composing) root.dropKeyboard() }
             function onSpaceSheetChanged() { if (!Nav.spaceSheet) root.dropKeyboard() }

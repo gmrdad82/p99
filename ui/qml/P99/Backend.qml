@@ -112,6 +112,9 @@ QtObject {
     property var waitingUnread: null
     readonly property bool waitingKnown: waiting.count > 0 || waitingUnread !== null && (!waitingUnread.length || waitingUnread.length < spaces.count && waitingUnread.every(outOfReach))
     property bool waitingHolds: false
+    readonly property int fewestSought: 3
+    readonly property bool seeks: query.trim().length >= fewestSought
+    property Timer seekClock: Timer { interval: 250; onTriggered: backend.runSearch() }
     property Timer waitingClock: Timer { interval: backend.patience; running: true; onTriggered: backend.waitingHolds = !backend.waitingKnown }
     onWaitingKnownChanged: {
         waitingHolds = false
@@ -1721,8 +1724,9 @@ QtObject {
     }
 
     function runSearch() {
-        if (!query.trim().length) {
+        if (!seeks) {
             results.clear()
+            searched = ""
             return
         }
         const q = query
@@ -1735,8 +1739,19 @@ QtObject {
     }
 
     function search(q) {
+        seekClock.stop()
         query = q
         Qt.callLater(runSearch)
+    }
+
+    function searchTyped(q) {
+        query = q
+        if (seeks) {
+            seekClock.restart()
+            return
+        }
+        seekClock.stop()
+        runSearch()
     }
 
     function loadPeople(slug) {

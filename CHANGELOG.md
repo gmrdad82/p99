@@ -2,6 +2,34 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Windows (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.66
+
+- The search starts at three characters and waits until you pause typing, so a word is one search and not one for each letter.
+- Empty the search field and the page you came from is back with its cards. The cursor stays in the field for the next words.
+
+## macOS 1.7.66
+
+- The search starts at three characters and waits until you pause typing, so a word is one search and not one for each letter.
+- Empty the search field and the page you came from is back with its cards. The cursor stays in the field for the next words.
+
+## Windows 1.7.66
+
+- The search starts at three characters and waits until you pause typing, so a word is one search and not one for each letter.
+- Empty the search field and the page you came from is back with its cards. The cursor stays in the field for the next words.
+
+## Web 1.8.53
+
+- The search starts at three characters, and the server is asked once you pause typing.
+- Empty the search field and the page you came from is back with its cards. The cursor stays in the field for the next words.
+
+## Android 1.0.57
+
+- The search starts at three characters and waits until you pause typing, so a word is one search and not one for each letter.
+
+## iOS 1.0.53
+
+- The search starts at three characters and waits until you pause typing, so a word is one search and not one for each letter.
+
 ## Linux 1.7.65
 
 - `p99 connections add` and P99's skill show how to connect Codex, beside Claude, Claude Code and ChatGPT.

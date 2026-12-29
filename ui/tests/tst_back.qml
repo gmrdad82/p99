@@ -270,6 +270,53 @@ Item {
             compare(field.text, "")
         }
 
+        function test_typing_searches_once_from_three_characters_and_an_empty_field_brings_the_page_back() {
+            board(faces[2])
+            waiting(faces[2])
+            const field = Nav.pick("top:search")
+            const asked = []
+            const note = () => { if (Backend.searched.length) asked.push(Backend.searched) }
+            Backend.searchedChanged.connect(note)
+            field.forceActiveFocus()
+            keyClick("c")
+            keyClick("o")
+            wait(400)
+            compare([Nav.view, field.text, Backend.query, asked.length], ["waiting", "co", "", 0])
+            for (const c of "upon")
+                keyClick(c)
+            compare([Nav.view, Backend.query], ["search", "coupon"])
+            tryVerify(() => Backend.results.count > 0, 5000)
+            wait(400)
+            compare(asked, ["coupon"], "one search for the whole word")
+            for (let i = 0; i < 4; ++i)
+                keyClick(Qt.Key_Backspace)
+            compare([Nav.view, field.text, Backend.results.count], ["search", "co", 0])
+            keyClick(Qt.Key_Backspace)
+            keyClick(Qt.Key_Backspace)
+            compare([Nav.view, field.text, Backend.query], ["waiting", "", ""])
+            verify(field.activeFocus, "he can type the next words at once")
+            for (const c of "coupon")
+                keyClick(c)
+            compare(Nav.view, "search")
+            tryVerify(() => Backend.results.count > 0, 5000)
+            Backend.searchedChanged.disconnect(note)
+            Nav.leaveSearch()
+            compare(Nav.view, "waiting")
+        }
+
+        function test_an_emptied_search_on_the_phone_keeps_its_page_and_field() {
+            board(faces[0])
+            press("tab:search")
+            const field = Nav.pick("search:field")
+            field.forceActiveFocus()
+            for (const c of "coupon")
+                keyClick(c)
+            tryVerify(() => Backend.results.count > 0, 5000)
+            for (let i = 0; i < 6; ++i)
+                keyClick(Qt.Key_Backspace)
+            compare([Nav.view, Backend.results.count, field.activeFocus], ["search", 0, true])
+        }
+
         function test_escape_in_an_empty_search_field_stays_on_the_page() {
             const d = faces[2]
             board(d)

@@ -8,6 +8,7 @@ QtObject {
     property var trail: []
     property string viewWas: "board"
     property bool retreating: false
+    property bool stillTyping: false
     property var cards: []
     property var next: null
     property bool slides: false
@@ -277,6 +278,17 @@ QtObject {
         view = next
         retreating = false
         return true
+    }
+
+    function leaveSearch() {
+        const to = trail.length ? trail[trail.length - 1] : "board"
+        Backend.search("")
+        retreating = true
+        stillTyping = true
+        trail = trail.slice(0, -1)
+        view = to
+        stillTyping = false
+        retreating = false
     }
 
     function leaveProject() {

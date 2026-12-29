@@ -16,7 +16,7 @@ Item {
         glyph: "search"
         text: Backend.query
         placeholderText: "Search cards in every space"
-        onTextEdited: Backend.search(text)
+        onTextEdited: Backend.searchTyped(text)
         Tag { name: "search:field" }
     }
 
@@ -29,7 +29,7 @@ Item {
 
         CardGrid {
             id: list
-            match: Backend.query
+            match: Backend.searched
             x: page.side
             width: page.width - page.side * 2 + Theme.gap
             height: pit.height
@@ -41,7 +41,7 @@ Item {
                     width: list.width - Theme.gap
                     height: Math.max(Theme.fit(36), implicitHeight + 12)
                     wrapMode: Text.WordWrap
-                    text: Backend.query.trim().length ? Backend.searched !== Backend.query && Backend.results.count === 0 ? "" : Backend.results.count + (Backend.results.count === 1 ? " card matches “" : " cards match “") + Backend.query + "” in " + Backend.spaces.count + (Backend.spaces.count === 1 ? " space" : " spaces") : "Type to search titles, details and comments in every space"
+                    text: Backend.seeks ? !Backend.searched.length ? "" : Backend.results.count + (Backend.results.count === 1 ? " card matches “" : " cards match “") + Backend.searched + "” in " + Backend.spaces.count + (Backend.spaces.count === 1 ? " space" : " spaces") : Backend.query.trim().length ? "Type " + Backend.fewestSought + " characters or more to search" : "Type to search titles, details and comments in every space"
                     tone: "faint"
                 }
             }

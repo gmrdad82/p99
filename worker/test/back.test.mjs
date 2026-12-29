@@ -115,9 +115,33 @@ each("search keeps every letter and goes back to where it was opened, with the f
   await page.keyboard.type("card", { delay: 60 });
   await until(page, { view: "search", find: "card" }, "the search again");
   await page.keyboard.press("Escape");
-  await until(page, { view: "search", find: "" }, "Esc empties the field first");
-  await page.keyboard.press("Escape");
-  await until(page, { view: "waiting" }, "Esc leaves the search");
+  if (face.phone) {
+    await until(page, { view: "search", find: "" }, "Esc empties the field first");
+    await page.keyboard.press("Escape");
+  }
+  await until(page, { view: "waiting", find: "" }, "Esc leaves the search");
+});
+
+each("a search starts at three characters, once, and an emptied field brings the page back", async (page, face) => {
+  const asked = [];
+  page.on("request", (r) => { const q = new URL(r.url()).searchParams.get("q"); if (q && r.url().includes("/board?")) asked.push(q); });
+  await go(page, "waiting");
+  await until(page, { view: "waiting" }, "Waiting opens");
+  if (face.phone) await go(page, "search");
+  else await page.keyboard.press("/");
+  await page.waitForTimeout(300);
+  await page.keyboard.type("ca", { delay: 40 });
+  await page.waitForTimeout(400);
+  await until(page, { view: face.phone ? "search" : "waiting", find: "ca" }, "two letters search nothing");
+  assert.deepEqual(asked, []);
+  await page.keyboard.type("rd", { delay: 40 });
+  await until(page, { view: "search", find: "card" }, "the search");
+  await page.waitForTimeout(500);
+  assert.deepEqual([...new Set(asked)], ["card"], "one search for the whole word");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Backspace");
+  await until(page, { view: face.phone ? "search" : "waiting", find: "" }, "the field is empty");
+  await page.keyboard.type("card", { delay: 40 });
+  await until(page, { view: "search", find: "card" }, "the next words need no press");
 });
 
 each("the new card form closes by back and the page under it stays", async (page) => {
