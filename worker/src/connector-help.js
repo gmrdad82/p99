@@ -29,6 +29,13 @@ export function connectHelp(at) {
         note: "Use ChatGPT on the web. OpenAI's help page names the Business, Enterprise and Edu plans. An admin of your workspace may have to allow custom connectors first.",
         steps: ["In ChatGPT open Settings, find the connectors and create one.", `Name it ${at.title}, paste the address and choose OAuth for the sign-in.`, `Connect it. ${step}`],
       },
+      {
+        client: "Codex",
+        via: "codex",
+        note: null,
+        command: `codex mcp add ${local} --url ${at.resource}`,
+        steps: ["Run this command in a terminal.", `Codex opens the sign-in; if it doesn't, run codex mcp login ${local}. ${step}`],
+      },
     ],
   };
 }

@@ -5,7 +5,7 @@ import { MCP, allow, authorize, connectionRows, connectorHome, revoke, signIn, t
 import { NOTE, plainResult, toolList } from "./connector-list.js";
 import { pageFont, plainPage } from "./connector-page.js";
 import { TROUBLE, answered, bearerOf, failed, fromElsewhere, issuerPage, logged, messageOf, resourcePage, signInFirst, tooManyCalls, wrongMethod } from "./connector-mcp.js";
-import { CLIENTS, genuine, hashed, placeOf, rated, register } from "./connector-oauth.js";
+import { CLIENTS, askedClient, genuine, hashed, rated, register } from "./connector-oauth.js";
 import { runTool } from "./connector-tools.js";
 import { fileResponse } from "./shell.js";
 
@@ -55,7 +55,7 @@ export async function connectorRequest(request, env, ctx, url) {
   const route = ROUTES[url.pathname];
   if (request.method !== route.method) return wrongMethod(route.method);
   const link = route.kind === "page" ? sharedLink(env) : null;
-  if (link) return plainPage(410, "P99 has one connector now", `Add ${link.door}/mcp instead; it can use this space and your others.`, CLIENTS[placeOf(url.searchParams.get("redirect_uri"))?.name] ?? null);
+  if (link) return plainPage(410, "P99 has one connector now", `Add ${link.door}/mcp instead; it can use this space and your others.`, CLIENTS[await askedClient(env, url.searchParams.get("client_id"), url.searchParams.get("redirect_uri"))] ?? null);
   try {
     return await route.run(request, env, at, url, ctx);
   } catch (error) {

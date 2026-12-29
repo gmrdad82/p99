@@ -103,6 +103,7 @@ function welcome(at) {
 <dl>
 <div><dt>In Claude</dt><dd>Settings, Connectors, Add custom connector. Paste the address and press Connect.</dd></div>
 <div><dt>In ChatGPT</dt><dd>Settings, the page for apps and connectors, add a new one. Paste the address and choose sign-in (OAuth) if it asks.</dd></div>
+<div><dt>In Claude Code or Codex</dt><dd>P99, Settings, Agents has the one command to run.</dd></div>
 </dl>
 <p class="soft">P99 then asks you to sign in and to choose the spaces it may use. You can end a connection any time in P99, Settings, Agents.</p>`,
   );

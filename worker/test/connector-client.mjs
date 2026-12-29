@@ -4,8 +4,9 @@ export const RETURNS = {
   claude: "https://claude.ai/api/mcp/auth_callback",
   "claude-code": "http://localhost:53123/callback",
   chatgpt: "https://chatgpt.com/connector_platform_oauth_redirect",
+  codex: "http://127.0.0.1:53124/callback",
 };
-export const NAMES = { claude: "Claude", "claude-code": "Claude Code (example)", chatgpt: "ChatGPT" };
+export const NAMES = { claude: "Claude", "claude-code": "Claude Code (example)", chatgpt: "ChatGPT", codex: "Codex" };
 export const NEWEST = "2026-07-28";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";

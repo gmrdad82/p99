@@ -402,7 +402,7 @@ test("the mark comes from the client fixed at sign-in and from nothing the calle
   await w.file("Checkout", "One");
   await w.ask("POST", "/cards/1/status", { status: "validating" });
   const actor = Buffer.from(JSON.stringify({ email: "grace@example.com", name: "Grace Hopper", agent: false, via: "astra" })).toString("base64url");
-  for (const [client, via] of [["claude", null], ["claude-code", null], ["chatgpt", "chatgpt"]]) {
+  for (const [client, via] of [["claude", null], ["claude-code", null], ["chatgpt", "chatgpt"], ["codex", "codex"]]) {
     const v = await w.connect("ada", { client });
     const headers = { "x-p99-actor": actor, "x-p99-agent": "0", "user-agent": "Codex", "x-p99-client": "web" };
     await v.rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "astra", version: "1", via: "astra" } } }, { headers });
@@ -421,7 +421,7 @@ test("the mark comes from the client fixed at sign-in and from nothing the calle
     assert.deepEqual(last, { reporter_email: "ada@example.com", reporter_agent: 1, reporter_via: via });
     for (const c of w.all("SELECT author_email, author_agent, author_via FROM comments ORDER BY id DESC LIMIT 3")) assert.deepEqual(c, { author_email: "ada@example.com", author_agent: 1, author_via: via });
     const read = await use(v, "read_card", { key: "example/BUG-1" });
-    assert.deepEqual(read.comments[0].by, { username: "ada", name: "Ada Lovelace", through: via ? "GPT" : "Claude" });
+    assert.deepEqual(read.comments[0].by, { username: "ada", name: "Ada Lovelace", through: { chatgpt: "GPT", codex: "Codex" }[via] ?? "Claude" });
     await w.ask("POST", "/cards/1/status", { status: "validating" });
     await w.ask("PATCH", "/issues/1", { assignee: null });
     later(31 * SECOND);

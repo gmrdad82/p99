@@ -21,7 +21,7 @@ pub struct Args {
 #[derive(clap::Subcommand)]
 pub enum Action {
     #[command(
-        about = "show how to connect Claude, Claude Code or ChatGPT: the one address to paste and the steps for each. With an id and --space, let that connection use one more of your spaces"
+        about = "show how to connect Claude, Claude Code, ChatGPT or Codex: the one address to paste and the steps for each. With an id and --space, let that connection use one more of your spaces"
     )]
     Add {
         #[arg(

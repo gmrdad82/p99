@@ -153,7 +153,7 @@ Claude Code's socket needs Claude Code 2.1.224 or newer (2.1.234 or newer on nat
 
 ## Use P99 from Claude or ChatGPT
 
-An agent at a terminal uses the `p99` command. A person who works in Claude on the web, on a phone or in ChatGPT can connect P99 there instead. There is one P99 connector for all their spaces, at the shared board: `https://p99.pitomd.com/mcp`. `p99 connections add` shows the address and the steps for Claude, Claude Code and ChatGPT; the app and the web board show the same in Settings, Agents.
+An agent at a terminal uses the `p99` command. A person who works in Claude on the web, on a phone or in ChatGPT can connect P99 there instead. There is one P99 connector for all their spaces, at the shared board: `https://p99.pitomd.com/mcp`. `p99 connections add` shows the address and the steps for Claude, Claude Code, ChatGPT and Codex; the app and the web board show the same in Settings, Agents.
 
 - They add it once, sign in with a mailed code and tick the spaces it may use.
 - The assistant acts as the person who signed in, with their rights in each space as they are at that moment, and carries its mark.

@@ -166,7 +166,7 @@ Item {
             make([], d.w)
             read()
             compare(Nav.pick("connections:address:p99").text, "https://p99.example.com/mcp")
-            for (const client of ["Claude", "Claude Code", "ChatGPT"]) {
+            for (const client of ["Claude", "Claude Code", "ChatGPT", "Codex"]) {
                 compare(Nav.pick("connections:step:p99:" + client + ":0"), null, "the steps start closed")
                 Nav.pick("connections:how:p99:" + client).turn()
                 tryVerify(() => Nav.pick("connections:step:p99:" + client + ":0") !== null)
