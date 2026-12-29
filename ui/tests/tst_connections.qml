@@ -166,7 +166,7 @@ Item {
             make([], d.w)
             read()
             compare(Nav.pick("connections:address:p99").text, "https://p99.example.com/mcp")
-            for (const client of ["Claude", "Claude Code", "ChatGPT", "Codex"]) {
+            for (const client of ["Claude", "Claude Code", "Codex", "ChatGPT"]) {
                 compare(Nav.pick("connections:step:p99:" + client + ":0"), null, "the steps start closed")
                 Nav.pick("connections:how:p99:" + client).turn()
                 tryVerify(() => Nav.pick("connections:step:p99:" + client + ":0") !== null)
@@ -180,6 +180,8 @@ Item {
             Nav.pick("connections:how:p99:Claude Code").turn()
             tryVerify(() => Nav.pick("connections:command:p99") !== null)
             compare(Nav.pick("connections:command:p99").text, "claude mcp add --transport http p99 https://p99.example.com/mcp")
+            Nav.pick("connections:how:p99:Codex").turn()
+            tryVerify(() => Nav.pick("connections:command:p99") !== null && Nav.pick("connections:command:p99").text === "codex mcp add p99 --url https://p99.example.com/mcp")
             said.clear()
             Nav.pick("connections:address:p99:copy").press()
             compare(said.count, 1)
