@@ -78,7 +78,7 @@ export function setView(params) {
   if (get("view") === "me") B.view = "me";
   if (q !== null && q !== undefined) { B.view = "search"; B.q = q; } else if (B.view === "search") B.view = "board";
   if (B.view !== "search") B.q = "";
-  for (const f of [B.find, B.find2]) if (f && f.value !== B.q && (B.view !== "search" || B.root.activeElement !== f)) f.value = B.q;
+  for (const f of [B.find, B.find2]) if (f && !B.typing && f.value !== B.q && (B.view !== "search" || B.root.activeElement !== f)) f.value = B.q;
   if (was !== [B.view, B.kind, B.mark, B.who, B.q, B.lane].join("\u0000") && B.data && B.open) { paint(); if (B.view === "search") hunt(); }
 }
 
@@ -383,9 +383,10 @@ function paintNow() {
   restoreScroll(was === B.view ? k : B.seenAt[B.view] || k);
   B.drawn = B.view;
   if (had && (had === B.find || had === B.find2)) {
-    if (was === "search" && B.view !== "search") had.blur();
+    if (was === "search" && B.view !== "search" && !B.typing) had.blur();
     else if (B.root.activeElement !== had && had.isConnected) had.focus({ preventScroll: true });
   }
+  if (B.view !== "search") B.typing = false;
   if (ease) after(ease);
   if (B.view === "board") morphLanes(wide);
   if (held) { const back = B.content.querySelector(`.p99-card[data-id="${qs(held)}"]`); if (back) back.focus({ preventScroll: true }); }
@@ -1299,11 +1300,21 @@ function waitingPage() {
   return B.waitPage;
 }
 
+const FEWEST = 3;
+
 function typed(e) {
   const v = e.target.value;
   if (e.target === B.find) B.find2.value = v; else B.find.value = v;
+  const here = B.view === "search";
+  if (!here && v.trim().length < FEWEST) return;
   B.q = v;
-  const into = !!v.trim() && B.view !== "search";
+  if (here && !v && !narrow()) {
+    B.typing = true;
+    endHunt();
+    B.found = null;
+    return B.ctx.panelOpen && B.ctx.panelOpen() ? go("board") : leaveView();
+  }
+  const into = !here;
   if (into) B.view = "search";
   noteView(into, into);
   endHunt();
@@ -1321,7 +1332,7 @@ function findKeys(e) {
   } else if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
 }
 
-function canHunt() { return String(B.q || "").trim().length > 1 && typeof B.ctx.seek === "function"; }
+function canHunt() { return String(B.q || "").trim().length >= FEWEST && typeof B.ctx.seek === "function"; }
 
 function endHunt() {
   if (B.hunt) B.hunt.abort();
@@ -1364,7 +1375,7 @@ function matches(c, words) {
 
 function searchPage() {
   const q = String(B.q || "").trim();
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = q.length < FEWEST ? [] : q.toLowerCase().split(/\s+/).filter(Boolean);
   const seen = new Set();
   const out = [];
   if (words.length) {
@@ -1379,7 +1390,7 @@ function searchPage() {
   }
   B.findPage.toggleAttribute("data-hunting", !!(B.hunting || B.hunt));
   put(B.findPage.firstChild, narrow() ? B.findField : null,
-    h("div", { class: "note", text: !words.length ? t("type_to_search") : more ? "" : out.length ? t("found_n", { n: out.length, q }) : t("found_none", { q }) }),
+    h("div", { class: "note", text: !words.length ? q ? t("type_more", { n: FEWEST }) : t("type_to_search") : more ? "" : out.length ? t("found_n", { n: out.length, q }) : t("found_none", { q }) }),
     out.length || ghosts ? h("div", { class: "waitgrid p99-cards", "data-word": "found" }, out.slice(0, 300).map(foundTile), Array.from({ length: ghosts }, (_, i) => waitCard(i))) : null,
     words.length ? h("button", { type: "button", class: "btn ghost", text: t("clear_search"), onclick: () => { B.find.value = B.find2.value = ""; B.q = ""; go("board"); } }) : null);
   return B.findPage;

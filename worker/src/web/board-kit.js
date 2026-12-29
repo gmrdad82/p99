@@ -114,6 +114,7 @@ export const WORDS = {
   found_n: "{n} cards match “{q}”",
   found_none: "No cards match “{q}”",
   type_to_search: "Type to search every card, done ones too",
+  type_more: "Type {n} characters or more to search",
   clear_search: "Clear search",
   close_search: "Close the search",
   move_to: "Move {key} to",

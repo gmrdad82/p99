@@ -23,8 +23,19 @@ Item {
     readonly property int edge: wide ? 22 : Theme.gapLarge
     readonly property real inner: width - edge - Theme.gapLarge
     readonly property real beside: compactSieve.implicitWidth + sync.implicitWidth + add.implicitWidth + (pill.visible ? pill.implicitWidth + line.spacing : 0) + line.spacing * 5
-    readonly property bool tight: compact && onBoard && inner < beside + find.Layout.minimumWidth + Theme.span(120)
+    readonly property bool tight: onBoard && cramped
+    readonly property bool cramped: compact && inner < beside + find.Layout.minimumWidth + Theme.span(120)
     implicitHeight: slim + (headed ? heading.height : 0)
+
+    function sought(words) {
+        const here = Nav.view === "search"
+        if (here && !words.length && !cramped)
+            return Nav.leaveSearch()
+        if (!here && words.trim().length < Backend.fewestSought)
+            return
+        Backend.searchTyped(words)
+        Nav.view = "search"
+    }
 
     function trimmed(line) {
         return !Backend.allSpaces && spaceName.length && line.indexOf(spaceName + " · ") === 0 ? line.slice(spaceName.length + 3) : line
@@ -192,7 +203,7 @@ Item {
             glyph: "search"
             placeholderText: width < 170 ? "Search" : "Search cards"
             text: Nav.view === "search" ? Backend.query : ""
-            onTextEdited: { Backend.search(text); if (text.length) Nav.view = "search" }
+            onTextEdited: bar.sought(text)
             Tag { name: "top:search" }
             Keys.onEscapePressed: e => {
                 focus = false
