@@ -158,6 +158,10 @@ static NSData* keptFace(NSString* person, NSString* version)
     self.deliver = contentHandler;
     self.content = [request.content mutableCopy];
     NSDictionary* info = request.content.userInfo;
+    if (!text(info, @"who")) {
+        [self hand:self.content];
+        return;
+    }
     NSString* picture = text(info, @"picture");
     NSString* person = text(info, @"person");
     NSString* version = text(info, @"picture_v");
@@ -188,7 +192,7 @@ static NSData* keptFace(NSString* person, NSString* version)
 {
     NSDictionary* info = self.content.userInfo;
     NSData* face = marked(plain, agentMark(text(info, @"agent")));
-    NSString* who = text(info, @"who") ?: @"P99";
+    NSString* who = text(info, @"who");
     NSString* person = text(info, @"person") ?: who;
     NSString* place = self.content.subtitle;
     NSString* shown = place.length > 0 ? [NSString stringWithFormat:@"%@ · %@", who, place] : who;

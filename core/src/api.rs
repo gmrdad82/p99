@@ -608,14 +608,16 @@ impl Update {
     }
 
     pub fn notice(&self) -> Option<Notice> {
-        let (kind, body) = match self {
+        let (kind, title, body) = match self {
             Update::Available { version } => (
                 "update-available",
-                format!("P99 {version} is out; turn on auto-update or check for updates to get it"),
+                format!("Version {version} is out"),
+                "Turn on auto-update or check for updates to get it",
             ),
             Update::Staged { version } => (
                 "update-staged",
-                format!("P99 {version} is ready; restart P99 to use it"),
+                format!("Version {version} is ready"),
+                "Restart the app to use it",
             ),
             Update::Failed { .. } => return None,
         };
@@ -624,8 +626,8 @@ impl Update {
             key: String::new(),
             project: None,
             kind: kind.to_owned(),
-            title: "P99 update".to_owned(),
-            body,
+            title,
+            body: body.to_owned(),
         })
     }
 }

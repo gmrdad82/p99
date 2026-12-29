@@ -212,7 +212,8 @@ test("the turn of the day tells a card due tomorrow once, not again the next day
   s.w.db.prepare("UPDATE projects SET archived_at = ? WHERE id = 2").run(new Date().toISOString());
   assert.deepEqual(await s.told(() => midnight(s, 2)), []);
   assert.deepEqual(await s.told(() => midnight(s, 1)), [["ada", "Due tomorrow"]]);
-  assert.deepEqual([s.sent[0].key, s.sent[0].kind, s.sent[0].who, s.sent[0].read_url], [plain, "due", "P99", "https://board.example.com/_p99/push/read"]);
+  assert.deepEqual([s.sent[0].key, s.sent[0].kind, s.sent[0].read_url], [plain, "due", "https://board.example.com/_p99/push/read"]);
+  assert.deepEqual(["who", "initials", "face"].filter((name) => name in s.sent[0]), [], "nobody did it, so it has no sender");
   assert.deepEqual(await s.told(() => midnight(s, 1)), []);
 });
 

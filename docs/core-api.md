@@ -404,12 +404,12 @@ pub struct Notice {
     pub key: String,           // "" for a backlog or update notice
     pub project: Option<String>,
     pub kind: String,          // a ping's kind ("mention", "reply", "assigned", "go", ...), "backlog", "update-available", "update-staged"
-    pub title: String,         // the card's title, "P99 reader" or "P99 update"
+    pub title: String,         // the card's title, "No reader listens" or "Version 1.8.0 is out"
     pub body: String,          // "Ada Lovelace mentioned you on BUG-12 ..."
 }
 ```
 
-`Event` serializes with `#[serde(tag = "event", rename_all = "kebab-case")]`, so its JSON is `{"event":"board-changed","space":"acme"}`. Notices are decided in core; showing them is the app's, through pito_notify (`ui/bridge/src/notices.rs`): D-Bus on Linux, UserNotifications on macOS, a toast on Windows, never a sound, one notice per card (`<space>/<KEY>`) with bursts of more than 3 a minute collapsed into "N updates", and a click that focuses the window on the card. Phones show none. The sync process sends one when a card starts to wait for the person, by the same rule as a phone's banner ([push.md](push.md)): a question, a mention, a reply, a card to check, a due day (`core/src/news.rs` compares the board with the one it read before). The pings it writes for the reader are another thing and show nobody a notice. The app takes a card's notice away when the card leaves the waiting list. It also sends one per project when pings have waited more than 30 minutes with no reader claiming them ("3 P99 events wait for a reader in Payroll"), and one when an update is out or staged; a face that joins later hears the latest update again.
+`Event` serializes with `#[serde(tag = "event", rename_all = "kebab-case")]`, so its JSON is `{"event":"board-changed","space":"acme"}`. Notices are decided in core; showing them is the app's, through pito_notify (`ui/bridge/src/notices.rs`): D-Bus on Linux, UserNotifications on macOS, a toast on Windows, never a sound, one notice per card (`<space>/<KEY>`) with bursts of more than 3 a minute collapsed into "N updates", and a click that focuses the window on the card. Phones show none. The sync process sends one when a card starts to wait for the person, by the same rule as a phone's banner ([push.md](push.md)): a question, a mention, a reply, a card to check, a due day (`core/src/news.rs` compares the board with the one it read before). The pings it writes for the reader are another thing and show nobody a notice. The app takes a card's notice away when the card leaves the waiting list. It also sends one per project when pings have waited more than 30 minutes with no reader claiming them ("3 events wait for a reader in Payroll"), and one when an update is out or staged; a face that joins later hears the latest update again.
 
 ## Sign-in and joining
 
