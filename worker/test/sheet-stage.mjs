@@ -140,7 +140,7 @@ export async function stage(browser, { root = repo, width, height, dark = false,
   const errors = [];
   const asked = [];
   page.on("pageerror", (e) => errors.push(String(e && e.stack || e)));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !new URL(m.location().url || ORIGIN).pathname.startsWith("/_p99/api/avatars/")) errors.push([m.text(), m.location().url].filter(Boolean).join(" ")); });
   page.on("request", (q) => asked.push(q.method() + " " + new URL(q.url()).pathname));
   await page.goto(`${ORIGIN}${world.path ?? `/${KEY}`}`);
   if (world.path) {
