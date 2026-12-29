@@ -646,8 +646,8 @@ impl Backlog {
                 key: String::new(),
                 project,
                 kind: "backlog".to_owned(),
-                title: "P99 reader".to_owned(),
-                body: format!("{n} P99 {events} for a reader in {place}"),
+                title: "No reader listens".to_owned(),
+                body: format!("{n} {events} for a reader in {place}"),
             });
         }
         out
@@ -997,7 +997,7 @@ mod reader_push {
         assert!(backlog.notices(&mailbox, start + 60).is_empty());
         let told = backlog.notices(&mailbox, start + 31 * 60);
         assert_eq!(told.len(), 1);
-        assert_eq!(told[0].body, "3 P99 events wait for a reader in Payroll");
+        assert_eq!(told[0].body, "3 events wait for a reader in Payroll");
         assert_eq!(told[0].space, "initech");
         assert!(
             backlog.notices(&mailbox, start + 40 * 60).is_empty(),

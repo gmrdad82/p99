@@ -144,7 +144,7 @@ function kindOf(what) {
 
 export function pushContent({ what, who, key, title, space, project = null, gist = "", today, ...ev }) {
   const kind = kindOf(what);
-  const named = oneLine(who) || "P99";
+  const named = oneLine(who) || "Someone";
   const shown = gistOf(gist);
   const place = [cut(space, PLACE_CHARS), project ? cut(project, PLACE_CHARS) : ""].filter(Boolean).join(" · ");
   const body = what === "turned" ? `Due ${dueWords(ev.due, today)}` : `${named} ${said(what, ev, today)}${shown ? `: ${shown}` : ""}`;
@@ -285,7 +285,7 @@ async function messagesOf(c, changes, { by, today, at }) {
   const counted = await DB.batch(listening.map((email) => waitingCountStatement({ env: c.env, actor: { email }, browser: true, reach: reach.get(email), now: c.now, today })));
   const badges = new Map(listening.map((email, n) => [email, Number(counted[n].results[0]?.n ?? 0)]));
   const actedBy = byOf(c);
-  const first = actorName(actedBy && typeof actedBy.name === "string" ? { ...actedBy, name: actedBy.name.trim().split(/\s+/)[0] } : actedBy);
+  const first = actedBy?.name ? actorName({ ...actedBy, name: actedBy.name.trim().split(/\s+/)[0] }) : null;
   const agent = actedBy?.agent ? agentOf(actedBy.via).id : null;
   const actor = self.results[0] ?? null;
   const face = faceOf({ username: actor?.username ?? null, name: (actor?.name || c.actor?.name || "").replace(/@.*$/, "") });
@@ -314,8 +314,8 @@ async function messagesOf(c, changes, { by, today, at }) {
       ...pushContent({ ...told(change, by.get(change.id), notes), lane: row.lane, who: first, key, title: row.title, space, project: row.project ?? null, today }),
       who: first,
       agent,
-      initials: face.initials,
-      face: face.colour,
+      initials: first && face.initials,
+      face: first && face.colour,
       link: `p99://card/${handle}/${key}`,
       collapse: collapseOf(handle, key),
       space: handle,

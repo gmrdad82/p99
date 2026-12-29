@@ -89,6 +89,7 @@ function rebuilt(link, registered, one, index, nowMs) {
   const face = pathOf(raw.picture);
   const pictured = face ? FACE_PATH.exec(face) : null;
   const read = typeof raw.read === "string" && READ_TOKEN.test(raw.read) && pathOf(raw.read_url) === READ_PATH ? raw.read : null;
+  const who = line(raw.who, RELAY_TEXT.who) || null;
   const colour = typeof raw.face === "string" && COLOUR.test(raw.face.toLowerCase()) ? raw.face.toLowerCase() : null;
   return {
     device,
@@ -98,10 +99,10 @@ function rebuilt(link, registered, one, index, nowMs) {
     title: line(raw.title, RELAY_TEXT.title) || key,
     subtitle: line(raw.subtitle, RELAY_TEXT.subtitle),
     body: lines(raw.body, RELAY_TEXT.body),
-    who: line(raw.who, RELAY_TEXT.who) || "P99",
+    who,
     agent: AGENTS.some((a) => a.id === raw.agent) ? raw.agent : null,
-    initials: Array.from(line(raw.initials, 8)).slice(0, RELAY_TEXT.initials).join("") || "?",
-    face: colour ?? "#8a8f98",
+    initials: who && (Array.from(line(raw.initials, 8)).slice(0, RELAY_TEXT.initials).join("") || "?"),
+    face: who && (colour ?? "#8a8f98"),
     link: `p99://card/${link.handle}/${key}`,
     collapse,
     space: link.handle,
