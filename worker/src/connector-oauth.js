@@ -14,11 +14,13 @@ const RENEW_ROUNDS = 5;
 export const OLD_TOKEN = "old_token";
 const CODE_CLIENT = "https://claude.ai/oauth/claude-code-client-metadata";
 const LOOPBACK = /^(http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])):([1-9]\d{0,4})(\/callback)$/;
+const CODEX_HOME = "https://chatgpt.com/oauth/codex/";
 
 export const CLIENTS = {
   claude: { name: "Claude", via: null, addresses: ["https://claude.ai/api/mcp/auth_callback"], home: "https://claude.ai" },
-  "claude-code": { name: "Claude Code", via: null, addresses: ["http://localhost/callback", "http://127.0.0.1/callback", "http://[::1]/callback"], own: CODE_CLIENT },
+  "claude-code": { name: "Claude Code", via: null, addresses: ["http://localhost/callback", "http://127.0.0.1/callback", "http://[::1]/callback"], own: CODE_CLIENT, here: true },
   chatgpt: { name: "ChatGPT", via: "chatgpt", addresses: ["https://chatgpt.com/connector_platform_oauth_redirect"], home: "https://chatgpt.com" },
+  codex: { name: "Codex", via: "codex", addresses: ["http://localhost/callback", "http://127.0.0.1/callback"], own: `${CODEX_HOME}client.json`, here: true },
 };
 
 export const iso = (ms) => new Date(ms).toISOString();
@@ -32,17 +34,17 @@ export async function rated(env, key) {
   return !env.RATE || (await env.RATE.limit({ key })).success;
 }
 
-export function placeOf(address) {
+function placeOf(address) {
   if (typeof address !== "string") return null;
   const loop = LOOPBACK.exec(address);
   if (loop && Number(loop[2]) > 65535) return null;
   const bare = loop ? loop[1] + loop[3] : address;
-  const name = Object.keys(CLIENTS).find((key) => CLIENTS[key].addresses.includes(bare) && (key === "claude-code") === Boolean(loop));
-  return name ? { name, bare } : null;
+  const names = Object.keys(CLIENTS).filter((key) => CLIENTS[key].addresses.includes(bare) && Boolean(CLIENTS[key].here) === Boolean(loop));
+  return names.length ? { names, bare } : null;
 }
 
 export function goesTo(name, address) {
-  return name === "claude-code" ? "a program on this computer that says it is Claude Code" : new URL(address).host;
+  return CLIENTS[name].here ? `a program on this computer that says it is ${CLIENTS[name].name}` : new URL(address).host;
 }
 
 function clientMac(env, name, bare) {
@@ -52,13 +54,13 @@ function clientMac(env, name, bare) {
 function ownAddress(name, id) {
   const client = CLIENTS[name];
   if (client.own) return id === client.own;
-  return id !== CODE_CLIENT && id.startsWith(`${client.home}/`) && !id.includes("#") && URL.canParse(id) && new URL(id).href === id;
+  return id !== CODE_CLIENT && !id.startsWith(CODEX_HOME) && id.startsWith(`${client.home}/`) && !id.includes("#") && URL.canParse(id) && new URL(id).href === id;
 }
 
 async function clientOf(env, id, bare = null) {
   if (typeof id !== "string" || id.length > MAX_CLIENT_ID_CHARS) return null;
   if (id.startsWith("https://")) return Object.keys(CLIENTS).find((name) => ownAddress(name, id)) ?? null;
-  const parts = /^p99\.(claude|claude-code|chatgpt)((?:\.[0-9a-f]{64}){1,5})$/.exec(id);
+  const parts = /^p99\.(claude|claude-code|chatgpt|codex)((?:\.[0-9a-f]{64}){1,5})$/.exec(id);
   if (!parts) return null;
   const macs = parts[2].slice(1).split(".");
   const known = await Promise.all(CLIENTS[parts[1]].addresses.map(async (address) => ({ address, mac: await clientMac(env, parts[1], address) })));
@@ -67,10 +69,11 @@ async function clientOf(env, id, bare = null) {
   return parts[1];
 }
 
-async function askedClient(env, id, address) {
+export async function askedClient(env, id, address) {
   const place = placeOf(address);
   if (!place) return null;
-  return (await clientOf(env, id, place.bare)) === place.name ? place.name : null;
+  const name = await clientOf(env, id, place.bare);
+  return place.names.includes(name) ? name : null;
 }
 
 export async function signedText(env, purpose, fields, bound = "") {
@@ -176,9 +179,10 @@ export async function register(request, env) {
   const uris = body.redirect_uris;
   if (!Array.isArray(uris) || uris.length < 1 || uris.length > MAX_REDIRECTS) return refused("invalid_redirect_uri", `redirect_uris must hold 1 to ${MAX_REDIRECTS} addresses`);
   const places = uris.map(placeOf);
-  const name = places[0]?.name;
-  if (!name || places.some((place) => place?.name !== name)) return refused("invalid_redirect_uri", "only Claude, Claude Code and ChatGPT can connect, each at its own address");
-  if (name === "claude-code" && !(typeof body.client_name === "string" && body.client_name.startsWith("Claude Code"))) return refused("invalid_client_metadata", "an address on this computer is only for Claude Code");
+  const names = places[0]?.names.filter((name) => places.every((place) => place?.names.includes(name))) ?? [];
+  if (!names.length) return refused("invalid_redirect_uri", "only Claude, Claude Code, ChatGPT and Codex can connect, each at its own address");
+  const name = names.find((one) => !CLIENTS[one].here || (typeof body.client_name === "string" && body.client_name.startsWith(CLIENTS[one].name)));
+  if (!name) return refused("invalid_client_metadata", "an address on this computer is only for Claude Code and Codex");
   const macs = await Promise.all([...new Set(places.map((place) => place.bare))].map((bare) => clientMac(env, name, bare)));
   return K.json(
     201,

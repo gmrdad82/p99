@@ -61,7 +61,7 @@ async function served(first, start, lines) {
 
 Everything here is made up and goes away when this stops. Only a local copy has these: POST /_p99/test/clock, /_p99/test/tables and /_p99/test/cron.
   ${me} digits ${first} ada [example|other]                       the 6 digits now
-  ${me} connect ${first} ada [claude|claude-code|chatgpt] [example|other]   signs in, prints the client id and tokens; with no space named, at the shared board if one runs
+  ${me} connect ${first} ada [claude|claude-code|chatgpt|codex] [example|other]   signs in, prints the client id and tokens; with no space named, at the shared board if one runs
   ${me} clock ${first} <milliseconds> [example|other]             moves the copy's clock on
   ${me} api ${first} POST /codes/3/revoke [json] [name] [example|other]     a request with the space's key
 ready: pid ${process.pid}; stop it with kill ${process.pid}`);

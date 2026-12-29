@@ -94,9 +94,9 @@ test("each route takes its one method, sends no CORS header and nothing else is 
   assert.equal((await v.go("GET", "/_p99/connect/anything")).status, 404);
 });
 
-test("Claude, Claude Code and ChatGPT each register, sign in and read", async () => {
+test("Claude, Claude Code, ChatGPT and Codex each register, sign in and read", async () => {
   const w = await world();
-  for (const client of ["claude", "claude-code", "chatgpt"]) {
+  for (const client of ["claude", "claude-code", "chatgpt", "codex"]) {
     const v = w.visit({ client });
     const made = await v.register();
     assert.equal(made.status, 201, made.text);
@@ -108,12 +108,12 @@ test("Claude, Claude Code and ChatGPT each register, sign in and read", async ()
     assert.deepEqual(JSON.parse(read.json.result.content[0].text).projects, [{ name: "Catalog", open: 0, done: 0 }, { name: "Checkout", open: 0, done: 0 }]);
     later(31 * SECOND);
   }
-  assert.deepEqual(w.connections().map((c) => c.client), ["claude", "claude-code", "chatgpt"]);
+  assert.deepEqual(w.connections().map((c) => c.client), ["claude", "claude-code", "chatgpt", "codex"]);
 });
 
 test("a client with its own address signs in without registering, and no document is fetched", async () => {
   const w = await world();
-  for (const [client, id] of [["claude", "https://claude.ai/oauth/mcp-client"], ["claude-code", "https://claude.ai/oauth/claude-code-client-metadata"], ["chatgpt", "https://chatgpt.com/oauth/client.json"]]) {
+  for (const [client, id] of [["claude", "https://claude.ai/oauth/mcp-client"], ["claude-code", "https://claude.ai/oauth/claude-code-client-metadata"], ["chatgpt", "https://chatgpt.com/oauth/client.json"], ["codex", "https://chatgpt.com/oauth/codex/client.json"]]) {
     const v = await w.visit({ client, id }).connect("ada@example.com", w.digits("ada"));
     assert.ok(await works(v), client);
     later(31 * SECOND);
@@ -131,6 +131,10 @@ test("a client with its own address signs in without registering, and no documen
     ["claude", "https://claude.ai/oauth/claude-code-client-metadata"],
     ["claude-code", "https://claude.ai/oauth/mcp-client"],
     ["chatgpt", "https://claude.ai/oauth/mcp-client"],
+    ["chatgpt", "https://chatgpt.com/oauth/codex/client.json"],
+    ["codex", "https://chatgpt.com/oauth/client.json"],
+    ["codex", "https://chatgpt.com/oauth/codex/HEn2ZwKbaBhq/client.json"],
+    ["codex", "https://chatgpt.com/oauth/codex/client.json?x=1"],
   ]) {
     const page = await w.visit({ client, id }).open();
     assert.deepEqual([page.status, page.headers.get("location")], [400, null], `${client} as ${id}`);
@@ -160,6 +164,8 @@ const WRONG_ADDRESSES = [
   "https://localhost:53123/callback",
   "http://localhost:53123/callback?x=1",
   "http://localhost:53123/other",
+  "http://127.0.0.1:53124/callback/",
+  "http://127.0.0.1:53124/callback/HEn2ZwKbaBhq",
   "http://localhost.example.com:53123/callback",
   "http://127.0.0.2:53123/callback",
   "http://0.0.0.0:53123/callback",
@@ -171,17 +177,17 @@ const WRONG_ADDRESSES = [
 test("a return address that only looks right gets the 400 page, no redirect, and can't register", async () => {
   const w = await world();
   const ids = {};
-  for (const client of ["claude", "claude-code", "chatgpt"]) {
+  for (const client of ["claude", "claude-code", "chatgpt", "codex"]) {
     const v = w.visit({ client });
     await v.register();
     ids[client] = v.id;
   }
   for (const address of WRONG_ADDRESSES) {
-    for (const id of [...Object.values(ids), "https://claude.ai/x", "https://chatgpt.com/x", "https://claude.ai/oauth/claude-code-client-metadata"]) {
+    for (const id of [...Object.values(ids), "https://claude.ai/x", "https://chatgpt.com/x", "https://claude.ai/oauth/claude-code-client-metadata", "https://chatgpt.com/oauth/codex/client.json"]) {
       const page = await w.visit({ client: "claude", address, id }).open();
       assert.deepEqual([page.status, page.headers.get("location"), /http-equiv|<form/.test(page.text)], [400, null, false], `${address} for ${id.slice(0, 20)}`);
     }
-    assert.equal((await w.visit({ client: "claude-code", address }).register()).status, 400, `registering ${address}`);
+    for (const client of ["claude-code", "codex"]) assert.equal((await w.visit({ client, address }).register()).status, 400, `registering ${address}`);
   }
   const twice = await w.visit({ id: ids.claude }).go("GET", `/_p99/connect/authorize?${w.visit({ id: ids.claude }).query()}&redirect_uri=${encodeURIComponent(RETURNS.claude)}`);
   assert.deepEqual([twice.status, twice.headers.get("location")], [400, null]);
@@ -199,6 +205,22 @@ test("any port on this computer is good for Claude Code, and only for a program 
   for (const client_name of ["Another program", "claude code", undefined, 7]) assert.equal((await first.register({ client_name })).status, 400);
   for (const redirect_uris of [[], undefined, "http://localhost:1/callback", [RETURNS.claude, RETURNS.chatgpt], [RETURNS.claude, "http://localhost:1/callback"], Array(6).fill(RETURNS.claude), [null]]) assert.equal((await first.register({ redirect_uris })).status, 400);
   assert.equal((await first.register({ client_name: `Claude Code${"x".repeat(9000)}` })).status, 413);
+});
+
+test("Codex signs in on any port of this computer, and never passes for Claude Code or ChatGPT", async () => {
+  const w = await world();
+  const first = w.visit({ client: "codex", address: "http://127.0.0.1:1024/callback" });
+  assert.equal((await first.register()).status, 201);
+  assert.match(first.id, /^p99\.codex\.[0-9a-f]{64}$/);
+  assert.equal((await w.visit({ client: "codex", address: "http://127.0.0.1:65535/callback", id: first.id }).open()).status, 200);
+  assert.equal((await w.visit({ client: "codex", address: "http://localhost:1024/callback", id: first.id }).open()).status, 400, "it registered 127.0.0.1 and not localhost");
+  assert.equal((await w.visit({ client: "claude-code", address: "http://127.0.0.1:1024/callback", id: "https://claude.ai/oauth/claude-code-client-metadata" }).open()).text.includes("Codex"), false);
+  assert.equal((await w.visit({ client: "codex", address: "http://[::1]:1024/callback" }).register()).status, 400);
+  assert.match((await first.register({ client_name: "Claude Code" })).json.client_id, /^p99\.claude-code\./);
+  for (const client_name of ["ChatGPT", "codex", undefined, 7]) assert.equal((await first.register({ client_name })).status, 400);
+  assert.equal((await first.register({ redirect_uris: [RETURNS.codex, RETURNS.chatgpt] })).status, 400);
+  const page = plain((await until(w, "ada", { client: "codex", id: "https://chatgpt.com/oauth/codex/client.json" })).page);
+  for (const text of ["Let Codex into P99 Example?", "a program on this computer that says it is Codex"]) assert.ok(page.includes(text), text);
 });
 
 test("a made-up or altered client id is refused at every step", async () => {
@@ -689,7 +711,7 @@ test("someone not set up here and someone parked are told so, and their digits s
 
 test("each page carries P99's mark and the assistant's beside it, and how the way in stands", async () => {
   const w = await world();
-  for (const [client, name] of [["claude", "Claude"], ["claude-code", "Claude Code"], ["chatgpt", "ChatGPT"]]) {
+  for (const [client, name] of [["claude", "Claude"], ["claude-code", "Claude Code"], ["chatgpt", "ChatGPT"], ["codex", "Codex"]]) {
     const v = w.visit({ client });
     await v.register();
     const pages = [[await v.open(), "asks"], [await v.signIn("ada@example.com", "000000"), "asks"], [await v.signIn("ada@example.com", w.digits("ada")), "asks"], [await v.decide("maybe"), "stopped"], [await v.decide("cancel"), "stopped"], [await v.decide(), "done"], [await v.decide(), "stopped"]];
@@ -874,8 +896,9 @@ test("the list says whether it is everyone's, and how to connect: the space's ad
   assert.equal(whole.connect.name, "P99 Example");
   assert.equal(whole.connect.address, "https://board.example.com/_p99/mcp");
   assert.equal(whole.connect.address, (await w.visit().go("GET", "/.well-known/oauth-protected-resource/_p99/mcp")).json.resource);
-  assert.deepEqual(whole.connect.ways.map((way) => [way.client, way.via]), [["Claude", null], ["Claude Code", null], ["ChatGPT", "chatgpt"]]);
+  assert.deepEqual(whole.connect.ways.map((way) => [way.client, way.via]), [["Claude", null], ["Claude Code", null], ["ChatGPT", "chatgpt"], ["Codex", "codex"]]);
   assert.equal(whole.connect.ways[1].command, "claude mcp add --transport http p99-example https://board.example.com/_p99/mcp");
+  assert.equal(whole.connect.ways[3].command, "codex mcp add p99-example --url https://board.example.com/_p99/mcp");
   const said = JSON.stringify(whole.connect);
   assert.match(said, /Business, Enterprise and Edu plans/);
   assert.doesNotMatch(said, /\b(Plus|Pro)\b/, "only the ChatGPT plans its help page names");

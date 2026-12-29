@@ -81,7 +81,7 @@ The P99 app on iPhone, iPad and Android shows a silent banner when a card starts
 
 ## Claude and ChatGPT
 
-A person can use their cards from Claude, Claude Code or ChatGPT through one connector, called P99, at the shared board's address: they add that one address once, sign in with a mailed code and tick which of their spaces it may use. That assistant then acts as them, with their rights in each of those spaces. You use the `p99` commands and never need this for yourself; it is for people who want P99 in those apps.
+A person can use their cards from Claude, Claude Code, ChatGPT or Codex through one connector, called P99, at the shared board's address: they add that one address once, sign in with a mailed code and tick which of their spaces it may use. That assistant then acts as them, with their rights in each of those spaces. You use the `p99` commands and never need this for yourself; it is for people who want P99 in those apps.
 
 ```
 p99 connections --json

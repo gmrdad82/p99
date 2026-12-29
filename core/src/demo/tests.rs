@@ -579,7 +579,7 @@ fn the_sample_lists_connections_per_space_and_ends_only_a_live_one() {
     let connect = juniper.connect.unwrap();
     assert!(connect.shared);
     assert_eq!(connect.address, "https://p99.example.com/mcp");
-    assert_eq!(connect.ways.len(), 3);
+    assert_eq!(connect.ways.len(), 4);
     assert!(demo.connections("lantern").unwrap().connections.is_empty());
     assert!(demo.connections("nope").is_err());
 

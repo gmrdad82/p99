@@ -1,6 +1,6 @@
 # The P99 connector
 
-This page is the design of the P99 connector: an MCP server that lets a person read and work their cards from Claude, Claude Code and ChatGPT. It says what each part does, and [To check](#to-check) lists what couldn't be confirmed. What attacking it taught is in [its lessons](connector-lessons.md). Lines are cited as `file:line` at commit `f80f806a`, before any connector.
+This page is the design of the P99 connector: an MCP server that lets a person read and work their cards from Claude, Claude Code, ChatGPT and Codex. It says what each part does, and [To check](#to-check) lists what couldn't be confirmed. What attacking it taught is in [its lessons](connector-lessons.md). Lines are cited as `file:line` at commit `f80f806a`, before any connector.
 
 ## What it is
 
@@ -20,7 +20,7 @@ Below, `D` is the shared board's origin (`https://p99.pitomd.com`, or the `DOOR_
 | `worker/src/connector-mcp.js` | both | the MCP messages, the two documents, the 401 |
 | `worker/src/connector-page.js` | both | the look and the headers of the pages |
 | `worker/src/connector-list.js` | both | the eleven tools' names, inputs, hints and descriptions, the check of an input, and which space a call goes to (`routed`) |
-| `worker/src/connector-help.js` | both | the steps for Claude, Claude Code and ChatGPT |
+| `worker/src/connector-help.js` | both | the steps for Claude, Claude Code, ChatGPT and Codex |
 | `worker/src/connector-wire.js` | both | the signed call between the shared board and a space |
 | `worker/src/lane-words.js` | both | the words of the lanes and marks |
 | `worker/src/connector-door.js` | shared board | the one connector |
@@ -273,7 +273,7 @@ When a space unlinks, its own connector opens again.
 
 **Who.** As before, in each space: anyone with a live personal code there that has an authenticator, who has opened the board once and isn't parked. An Owner adds an authenticator with `p99 invites totp`. For the one connector they also sign in at the shared board with a mailed code. Nobody is let in by the connector who wasn't in before.
 
-**With which plan of the assistant.** Claude: any plan, and Claude Free holds one custom connector, which is now enough for every space. On a Team plan an owner adds it. Claude Code: any. ChatGPT: the plans OpenAI's help page names ([To check](#to-check)).
+**With which plan of the assistant.** Claude: any plan, and Claude Free holds one custom connector, which is now enough for every space. On a Team plan an owner adds it. Claude Code and Codex: any. ChatGPT: the plans OpenAI's help page names ([To check](#to-check)).
 
 **On Cloudflare's free plan** it costs nothing, on either side, and needs no product that has a price: no KV, no queue, no Durable Object of its own, no cron trigger beyond the store's. What a call uses:
 
@@ -458,15 +458,18 @@ What other code has to do about it:
 
 ## Clients
 
-Only three clients can connect. The list is in the code, and a client is known by the address the code goes back to, never by the name it gives:
+Only four clients can connect. The list is in the code, and a client on the web is known by the address the code goes back to, never by the name it gives:
 
 | Client | Return address, exactly | Its own `client_id`, when it has one | Mark |
 | --- | --- | --- | --- |
 | Claude | `https://claude.ai/api/mcp/auth_callback` | any `https://claude.ai/…` address | ✻ Claude |
 | Claude Code | `http://localhost:<port>/callback`, `http://127.0.0.1:<port>/callback` or `http://[::1]:<port>/callback`, any port | `https://claude.ai/oauth/claude-code-client-metadata` | ✻ Claude |
-| ChatGPT | `https://chatgpt.com/connector_platform_oauth_redirect` | any `https://chatgpt.com/…` address | ⬡ GPT |
+| ChatGPT | `https://chatgpt.com/connector_platform_oauth_redirect` | any `https://chatgpt.com/…` address but Codex's | ⬡ GPT |
+| Codex | `http://localhost:<port>/callback` or `http://127.0.0.1:<port>/callback`, any port | `https://chatgpt.com/oauth/codex/client.json` | ⬡ Codex |
 
 The compare is on the whole string. Only the port of a loopback address may differ, and only between registering and signing in (RFC 8252). The token request names the address of its sign-in exactly, port included. A user, a query, a fragment, an escaped character or, outside loopback, any port in the address is refused.
+
+Claude Code and Codex return to the same kind of address on this computer, so there the `client_id` says which one it is, or the name given when registering. Either is only a program's word, and the page to allow it says so. Codex has a second form, `…/callback/<mark>` with `…/codex/<mark>/client.json`, for servers that don't send `iss`; it is refused, as ChatGPT's is. Read from Codex 0.180.0 and the document it publishes, 29 December 2026.
 
 ChatGPT has a second kind of address, `https://chatgpt.com/connector/oauth/<callback id>`, for servers that don't send `iss`. This one always does, so a sign-in that comes with that address was started for some other server, and it is refused.
 
@@ -553,7 +556,7 @@ The context is the one `browserRoute` builds (`worker/src/worker.js:2779`), move
 
 `runHandler` also starts `freshen` and `linkFreshen`, which call the profile store and the shared board. They are skipped for a connector call.
 
-**The mark.** `via` is empty for Claude and Claude Code, which shows ✻ as `p99 --agent` does, and `chatgpt` for ChatGPT, which shows ⬡ GPT (`core/agents.json:31`). It comes from the client that was fixed at sign-in. `X-P99-Actor`, a tool's input, `clientInfo` and any other thing the caller sends aren't read for it. An agent stays an agent: what refuses agents today, such as `teamOwner` (`worker/src/worker.js:1943`), refuses the connector too.
+**The mark.** `via` is empty for Claude and Claude Code, which shows ✻ as `p99 --agent` does, `chatgpt` for ChatGPT, which shows ⬡ GPT, and `codex` for Codex, which shows ⬡ Codex (`core/agents.json:31`). It comes from the client that was fixed at sign-in. `X-P99-Actor`, a tool's input, `clientInfo` and any other thing the caller sends aren't read for it. An agent stays an agent: what refuses agents today, such as `teamOwner` (`worker/src/worker.js:1943`), refuses the connector too.
 
 ## Tools
 
@@ -687,7 +690,7 @@ The routes and what Settings shows are in [Adding and taking off a space](#addin
 | Command | What it does |
 | --- | --- |
 | `p99 connections` | lists the one connector's connections with their spaces, then what each space lists |
-| `p99 connections add` | shows the address and the steps for Claude, Claude Code and ChatGPT |
+| `p99 connections add` | shows the address and the steps for Claude, Claude Code, ChatGPT and Codex |
 | `p99 connections add <ID> --space <space>` | adds a space to a connection |
 | `p99 connections remove <ID> --space <space>` | takes one off |
 | `p99 connections end <ID>` | ends a connection of the one connector everywhere |
@@ -702,7 +705,7 @@ All take `--json`. The first needs no sign-in at the shared board for what the s
 ## Testing without the network
 
 - **In memory.** `worker/test/connector.test.mjs` (sign-in, tokens, limits, ending) and `worker/test/connector-tools.test.mjs` (tools, rights, isolation) run in `npm test` on an SQLite database made from the migrations, as other tests do (`migrated` and `d1`, `worker/test/backup-kit.mjs`). Time is passed in, and secrets are made up in the test.
-- **Whole.** `worker/test/connector-local.mjs` starts `wrangler dev` on `127.0.0.1` with a seeded database and plays the three clients: discovery from the 401, registering, both pages, tokens, a call, a renewal, an end. It takes the return address of each client and reads the code from the page, so Claude and ChatGPT are never called.
+- **Whole.** `worker/test/connector-local.mjs` starts `wrangler dev` on `127.0.0.1` with a seeded database and plays the clients: discovery from the 401, registering, both pages, tokens, a call, a renewal, an end. It takes the return address of each client and reads the code from the page, so Claude and ChatGPT are never called.
 - **Addresses in tests.** With `LOOP_TEST=1` and a local address, `H` is the test's own `http` address, as other test routes are allowed (`worker/src/worker.js:2890`). Neither holds on a real space.
 - **Rows.** `worker/test/reads.mjs` calls each tool and holds it to its bound.
 - **The shared parts.** `worker/test/connector-shared.test.mjs` holds the signed call, the way a call finds its spaces, the page's policy and the tokens on the shared board's table.

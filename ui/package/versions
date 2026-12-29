@@ -1,7 +1,7 @@
-linux = 1.7.64
-macos = 1.7.64
-windows = 1.7.64
-web = 1.8.51
+linux = 1.7.65
+macos = 1.7.65
+windows = 1.7.65
+web = 1.8.52
 android = 1.0.56
 ios = 1.0.52
 android-build = 58
