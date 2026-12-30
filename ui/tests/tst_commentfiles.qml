@@ -156,6 +156,29 @@ Item {
             tryVerify(() => all(app, "viewer-other").length === 0)
         }
 
+        function test_a_video_shows_its_picture_and_plays_in_the_app_where_there_is_a_player() {
+            const app = make([], 1440, 900, "1,here,bare")
+            open()
+            const film = Backend.cardFiles.find(f => f.video)
+            Backend.openAttachment(1, [1])
+            tryVerify(() => all(app, "viewer").length === 1, 5000)
+            const viewer = all(app, "viewer")[0]
+            const played = []
+            press(Nav.pick("viewer:close"))
+            tryVerify(() => !viewer.visible, 5000)
+            viewer.player = { play: (url, type) => played.push([String(url), type]) }
+            press(bring(film.name))
+            tryVerify(() => played.length === 1, 5000)
+            compare(played[0][1], "video/mp4")
+            verify(!viewer.open, "from the card it plays at once")
+            viewer.show(film.id, [film.id])
+            tryVerify(() => Nav.pick("viewer:play") !== null, 5000)
+            tryVerify(() => all(app, "viewer-still").some(s => s.status === Image.Ready), 5000)
+            press(Nav.pick("viewer:play"))
+            tryVerify(() => played.length === 2, 5000)
+            verify(viewer.open)
+        }
+
         function test_pictures_load_only_near_the_view_and_move_nothing() {
             const app = make(["touch=1"], 360, 640, "8,away")
             open()

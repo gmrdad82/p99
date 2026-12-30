@@ -2,6 +2,28 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Windows (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.68
+
+- A video on a card shows its own picture in the viewer, with one play button on it. The button opens the video in your player.
+
+## macOS 1.7.68
+
+- A video on a card shows its own picture in the viewer, with one play button on it. The button opens the video in your player.
+
+## Windows 1.7.68
+
+- A video on a card shows its own picture in the viewer, with one play button on it. The button opens the video in your player.
+
+## Android 1.0.58
+
+- A video on a card plays inside P99, full screen, with pause and seeking. Back returns to the card. A video the phone cannot play opens in another app.
+- In the viewer a video shows its own picture with one play button on it.
+
+## iOS 1.0.55
+
+- A video on a card plays inside P99, full screen, with pause and seeking. Closing it returns to the card. A video the phone cannot play opens in another app.
+- In the viewer a video shows its own picture with one play button on it.
+
 ## Linux 1.7.67
 
 - A notification no longer repeats the name P99, whose icon stands beside it: an update says "Version 1.7.67 is out", and pings nobody reads say how many events wait.

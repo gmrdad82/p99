@@ -25,6 +25,7 @@ Rectangle {
     readonly property int footroom: Nav.safeBottom + 16 + (many ? strip.height + 14 : 0)
     readonly property bool moving: swipe.active || pad.active || glide.running || strip.held
     readonly property color ground: "#0b0c0e"
+    property var player: typeof p99Video !== "undefined" ? p99Video : null
     objectName: "viewer"
     visible: opacity > 0
     opacity: open ? 1 : 0
@@ -192,9 +193,17 @@ Rectangle {
                 if (viewer.open && viewer.ids.indexOf(id) >= 0)
                     return
                 viewer.show(id, Backend.filesBeside.indexOf(id) >= 0 ? Backend.filesBeside : [id])
-            } else if (!Nav.touring)
+            } else if (viewer.player && contentType.indexOf("video/") === 0) {
+                viewer.player.play(url, contentType)
+            } else if (!Nav.touring) {
                 Qt.openUrlExternally(url)
+            }
         }
+    }
+
+    Connections {
+        target: typeof p99Video !== "undefined" ? p99Video : null
+        function onRefused(file) { Qt.openUrlExternally(file) }
     }
 
     TapHandler {
