@@ -14,10 +14,20 @@ Item {
     readonly property string source: pictured ? Backend.fileShown[file] || "" : ""
     readonly property bool close: !!viewer && Math.abs(index - viewer.near) <= 2
     readonly property bool drawn: big.status === Image.Ready || hint.status === Image.Ready
+    readonly property bool film: about !== null && about.video && !lost
+    readonly property int frame: film && about.frame ? -file : 0
     readonly property int most: Math.ceil(Math.max(Screen.width, Screen.height) * Screen.devicePixelRatio)
     objectName: "viewer-page"
 
     function aim(tapped) { area.aim(tapped) }
+    function play() { Backend.openAttachment(file, viewer.ids) }
+    function ask() {
+        if (frame !== 0 && close && !Backend.fileShown[frame])
+            Backend.wantFile(frame)
+    }
+    onFrameChanged: ask()
+    onCloseChanged: ask()
+    Component.onCompleted: ask()
 
     Flickable {
         id: area
@@ -124,13 +134,57 @@ Item {
         Words { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: page.about ? page.about.name : ""; color: "#ffffff"; strong: true }
     }
 
+    Item {
+        objectName: "viewer-film"
+        visible: page.film
+        anchors.fill: area
+
+        Image {
+            id: still
+            objectName: "viewer-still"
+            readonly property real part: implicitWidth > 0 ? Math.min(parent.width / implicitWidth, parent.height / implicitHeight) : 0
+            anchors.centerIn: parent
+            width: implicitWidth * part
+            height: implicitHeight * part
+            source: page.frame !== 0 && page.close ? Backend.fileShown[page.frame] || "" : ""
+            asynchronous: true
+            smooth: true
+            opacity: status === Image.Ready ? 1 : 0
+            Behavior on opacity { enabled: Theme.fast > 0; NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+            TapHandler { onTapped: page.play() }
+        }
+        Btn {
+            id: start
+            anchors.centerIn: parent
+            look: "primary"
+            round: true
+            text: ""
+            glyph: "play"
+            drawn: 34
+            face: Theme.fit(72)
+            busy: page.file > 0 && Backend.fetching(page.file)
+            Accessible.name: "Play " + (page.about ? page.about.name : "")
+            onClicked: page.play()
+            Tag { name: page.here && page.film ? "viewer:play" : "" }
+        }
+        Words {
+            anchors.top: start.bottom
+            anchors.topMargin: Theme.gapMedium
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: still.status !== Image.Ready && text.length > 0
+            text: page.about && page.about.bytes > 0 ? Backend.sizeSaid(page.about.bytes) : ""
+            color: "#c8cbd2"
+            size: Theme.small + 1
+        }
+    }
+
     Column {
         objectName: "viewer-other"
-        visible: page.about !== null && !page.pictured
+        visible: page.about !== null && !page.pictured && !page.film
         anchors.centerIn: parent
         width: Math.min(parent.width - 136, 360)
         spacing: Theme.gapMedium
-        Icon { anchors.horizontalCenter: parent.horizontalCenter; name: page.about && page.about.video ? "play" : page.about && page.about.image ? "image" : "clip"; size: 48; bg: page.viewer ? page.viewer.ground : "#0b0c0e"; colour: "#c8cbd2" }
+        Icon { anchors.horizontalCenter: parent.horizontalCenter; name: page.about && page.about.image ? "image" : "clip"; size: 48; bg: page.viewer ? page.viewer.ground : "#0b0c0e"; colour: "#c8cbd2" }
         Words { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: page.about ? page.about.name : ""; color: "#ffffff"; strong: true }
         Words { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: page.lost ? "It didn't load." : page.about && page.about.bytes > 0 ? Backend.sizeSaid(page.about.bytes) : ""; visible: text.length > 0; color: "#c8cbd2"; size: Theme.small + 1 }
         Btn {
