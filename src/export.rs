@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
@@ -274,7 +275,7 @@ fn pack(root: &Path, objects: &BTreeMap<String, Value>, to: &Path) -> Result<(),
         for key in objects.keys() {
             let path = local(root, key).ok_or_else(|| format!("{key}: not a file name"))?;
             let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let name = format!("./{key}");
+            let name = format!("./{}", filed(key));
             if name.len() > 100 {
                 let long = format!("{name}\0");
                 entry(out, b"././@LongLink", long.as_bytes(), b'L')?;
@@ -507,6 +508,8 @@ fn earlier(dir: &Path) -> Map<String, Value> {
 }
 
 const FETCHERS: usize = 4;
+const STILL: &str = "/frame";
+const STILL_FILE: &str = ".frame";
 
 fn bucket(
     cf: &Cloudflare,
@@ -638,9 +641,16 @@ fn bucket(
     Ok(files)
 }
 
+pub fn filed(key: &str) -> Cow<'_, str> {
+    match key.strip_suffix(STILL) {
+        Some(of) if of.contains('/') => Cow::Owned(format!("{of}{STILL_FILE}")),
+        _ => Cow::Borrowed(key),
+    }
+}
+
 pub fn local(root: &Path, key: &str) -> Option<PathBuf> {
     let mut path = root.to_path_buf();
-    for part in key.split('/') {
+    for part in filed(key).split('/') {
         let bad = part.is_empty()
             || part == "."
             || part == ".."
@@ -847,6 +857,12 @@ mod tests {
             local(root, "avatars/1/ab12"),
             Some(PathBuf::from("dump/r2/avatars/1/ab12"))
         );
+        assert_eq!(
+            local(root, "issues/7/clip/frame"),
+            Some(PathBuf::from("dump/r2/issues/7/clip.frame"))
+        );
+        assert_eq!(filed("issues/7/clip"), "issues/7/clip");
+        assert_eq!(filed("issues/frame"), "issues/frame");
         for key in [
             "",
             "/abs",

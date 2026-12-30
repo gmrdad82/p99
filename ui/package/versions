@@ -1,6 +1,6 @@
-linux = 1.7.68
-macos = 1.7.68
-windows = 1.7.68
+linux = 1.7.69
+macos = 1.7.69
+windows = 1.7.69
 web = 1.8.54
 android = 1.0.58
 ios = 1.0.55

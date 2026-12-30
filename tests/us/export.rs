@@ -10,7 +10,7 @@ const AVATAR: &[u8] = b"\x00\xffavatar-Us8Kd2";
 const SHOT: &[u8] = b"\x89PNG shot-Us4Lm7";
 const NOTES: &[u8] = b"notes from Grace Hopper";
 
-fn object(key: &str, etag: &str, bytes: &[u8]) -> (String, String, Vec<u8>) {
+pub fn object(key: &str, etag: &str, bytes: &[u8]) -> (String, String, Vec<u8>) {
     (key.into(), etag.into(), bytes.to_vec())
 }
 
@@ -258,6 +258,9 @@ pub fn listed(dir: &Path) -> Vec<String> {
 fn us_export_001_all_writes_three_files_a_space_each_with_its_own_token() {
     let mut cloud = stocked();
     cloud.objects.push(object(&long_key(), "e6", NOTES));
+    cloud
+        .objects
+        .push(object("items/7/shot.png/frame", "e7", AVATAR));
     let (h, cf) = with(
         "us-export-all",
         cloud,
@@ -286,7 +289,7 @@ fn us_export_001_all_writes_three_files_a_space_each_with_its_own_token() {
     for (at, space) in ["main", "shop"].iter().enumerate() {
         assert_eq!(report["spaces"][at]["space"], *space);
         assert_eq!(report["spaces"][at]["rows"], 4);
-        assert_eq!(report["spaces"][at]["files"], 4);
+        assert_eq!(report["spaces"][at]["files"], 5);
     }
     assert_eq!(
         listed(&dir),
@@ -330,6 +333,10 @@ fn us_export_001_all_writes_three_files_a_space_each_with_its_own_token() {
     assert_eq!(
         std::fs::read(opened.join("items/7/shot.png")).unwrap(),
         SHOT
+    );
+    assert_eq!(
+        std::fs::read(opened.join("items/7/shot.png.frame")).unwrap(),
+        AVATAR
     );
     assert_eq!(std::fs::read(opened.join(long_key())).unwrap(), NOTES);
     assert!(!opened.join("backups").exists());
