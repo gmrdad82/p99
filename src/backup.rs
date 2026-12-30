@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::cli::Global;
 use crate::client::now;
 use crate::config::{Account, Config, Secret};
-use crate::export::{clear, flat, ident, local, place};
+use crate::export::{clear, filed, flat, ident, local, place};
 use crate::profiles::STORE;
 use crate::wire::{out, print_json};
 use keep::{Kept, Night, Place, day, last_with, part_of, spaces_of, stamp};
@@ -568,9 +568,9 @@ fn agrees(sql: &Path, tar: &Path, manifest: &Path) -> Result<(), String> {
             ));
         }
     }
-    let mut left: BTreeMap<&str, Option<u64>> = objects
+    let mut left: BTreeMap<_, Option<u64>> = objects
         .iter()
-        .map(|(key, o)| (key.as_str(), o["size"].as_u64()))
+        .map(|(key, o)| (filed(key), o["size"].as_u64()))
         .collect();
     let file = File::open(tar).map_err(|e| format!("{}: {e}", tar.display()))?;
     tar::read(std::io::BufReader::new(file), |name, size, _| {

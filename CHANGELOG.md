@@ -2,6 +2,18 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Windows (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.69
+
+- The nightly backup and `p99 export` keep a space whose cards hold videos. A video's still is kept beside it as `<key>.frame`.
+
+## macOS 1.7.69
+
+- The nightly backup and `p99 export` keep a space whose cards hold videos. A video's still is kept beside it as `<key>.frame`.
+
+## Windows 1.7.69
+
+- The nightly backup and `p99 export` keep a space whose cards hold videos. A video's still is kept beside it as `<key>.frame`.
+
 ## Linux 1.7.68
 
 - A video on a card shows its own picture in the viewer, with one play button on it. The button opens the video in your player.

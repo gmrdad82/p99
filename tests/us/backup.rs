@@ -113,6 +113,11 @@ impl Desk {
 
 fn with_store() -> Cloud {
     let mut cloud = stocked();
+    cloud.objects.push(super::export::object(
+        "items/8/notes.txt/frame",
+        "e7",
+        b"a still",
+    ));
     cloud
         .databases
         .push(("db-store".into(), "p99-profiles".into()));
@@ -146,8 +151,8 @@ fn us_night_001_a_night_holds_every_space_and_the_profile_store_and_comes_back()
     assert_eq!((&said["ok"], &said["warnings"]), (&json!(true), &json!([])));
     assert_eq!(said["spaces"][1]["space"], "shop");
     assert_eq!(said["spaces"][2]["space"], "p99-profiles");
-    assert_eq!(said["spaces"][2]["files"], 4);
-    assert_eq!(said["spaces"][0]["files"], 3);
+    assert_eq!(said["spaces"][2]["files"], 5);
+    assert_eq!(said["spaces"][0]["files"], 4);
     assert_eq!(said["spaces"][0]["rows"], 4);
 
     let mut want: Vec<String> = ["main", "p99-profiles", "shop"]
@@ -207,6 +212,10 @@ fn us_night_001_a_night_holds_every_space_and_the_profile_store_and_comes_back()
     assert_eq!(
         read(&into.join("shop-files/items/8/notes.txt")),
         "notes from Grace Hopper"
+    );
+    assert_eq!(
+        read(&into.join("shop-files/items/8/notes.txt.frame")),
+        "a still"
     );
     assert!(
         into.join("p99-profiles-files/backups/2026-10-26/items-0001.json")
