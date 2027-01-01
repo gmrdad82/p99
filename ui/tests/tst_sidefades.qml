@@ -36,7 +36,7 @@ Item {
                 { tag: "half screen", w: 1300, h: 900 },
                 { tag: "phone", w: 393, h: 852, touch: true },
                 { tag: "phone turned", w: 852, h: 393, touch: true },
-                { tag: "tablet", w: 1032, h: 900, touch: true },
+                { tag: "tablet", w: 1032, h: 900, touch: true, whole: true },
                 { tag: "small window", w: 900, h: 700 }
             ]
         }
@@ -56,10 +56,11 @@ Item {
             verify(view.contentWidth > view.width + 100, view.contentWidth + " in " + view.width)
             view.contentX = 0
             compare(left.visible, false)
-            verify(right.opacity === 1)
+            compare(right.opacity, d.whole ? 0 : 1)
             const first = sides.held.children[0]
             view.contentX = Math.min(first.width / 2, view.contentWidth - view.width)
             verify(left.visible && left.opacity > 0.5, "half a column is cut on the left")
+            verify(!d.whole || right.opacity > 0.5, "the last column is cut on the right")
             compare(left.mapToItem(view, 0, 0).x, 0)
             view.contentX = first.x + first.width - 20
             verify(left.width <= 20.5, "only the cut column fades, " + left.width)

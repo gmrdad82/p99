@@ -752,6 +752,12 @@ FocusScope {
         }
         readonly property bool wide: Nav.cls === "wide"
         readonly property bool cardOpen: Nav.openKey.length > 0
+        readonly property bool split: Nav.cls === "medium" && Theme.touch
+        Connections {
+            target: Nav
+            function onClsChanged() { if (Theme.touch && root.width > 0) unfold.restart() }
+        }
+        NumberAnimation { id: unfold; targets: [frame, drawer]; property: "opacity"; from: 0; to: 1; duration: Theme.normal; easing.type: Theme.easing }
         property double openedAt: 0
         onCardOpenChanged: openedAt = Date.now()
 
@@ -886,7 +892,7 @@ FocusScope {
             id: scrim
             anchors.fill: parent
             color: Theme.scrim
-            opacity: (Nav.cls === "medium" && root.cardOpen) || (Nav.composing && !root.narrow) ? 1 : 0
+            opacity: (Nav.cls === "medium" && !root.split && root.cardOpen) || (Nav.composing && !root.narrow) ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
             MouseArea { anchors.fill: parent; onClicked: { if (Nav.composing) Nav.composing = false; else Nav.close() } }
@@ -895,7 +901,7 @@ FocusScope {
         Item {
             objectName: "drawer:outside"
             anchors.fill: parent
-            visible: root.wide && root.cardOpen && !Nav.touring
+            visible: (root.wide || root.split) && root.cardOpen && !Nav.touring
             PointHandler {
                 property bool covered: false
                 property bool moved: false
@@ -916,7 +922,7 @@ FocusScope {
         Item {
             id: drawer
             objectName: "drawer"
-            readonly property real drawerWidth: root.narrow ? root.width : Nav.cls === "medium" ? Math.max(440, Math.min(720, root.width * 0.6)) : Math.max(Theme.drawerWidth, Math.min(720, Math.round(root.width * 0.32)))
+            readonly property real drawerWidth: root.narrow ? root.width : root.split ? main.width : Nav.cls === "medium" ? Math.max(440, Math.min(720, root.width * 0.6)) : Math.max(Theme.drawerWidth, Math.min(720, Math.round(root.width * 0.32)))
             readonly property int corner: root.narrow ? 0 : Theme.radiusLane
             readonly property real topEdge: root.wide ? frame.y + main.y + topBar.height : 0
             width: drawerWidth + (root.narrow ? 0 : Nav.safeRight)

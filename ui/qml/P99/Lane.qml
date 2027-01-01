@@ -41,7 +41,7 @@ Rectangle {
     Item {
         id: head
         x: Theme.gapMedium
-        width: Math.max(parent.width, Theme.phone ? Theme.lanePhone : Theme.laneFloor) - Theme.gapMedium * 2
+        width: Math.max(parent.width, Theme.phone ? Theme.lanePhone : Theme.touch ? Theme.laneLeast - Theme.gap : Theme.laneFloor) - Theme.gapMedium * 2
         height: col.closes && !within ? Theme.fit(44) + period.height + Theme.gap : Theme.fit(44)
         opacity: 1 - col.fold
         enabled: col.fold < 0.5

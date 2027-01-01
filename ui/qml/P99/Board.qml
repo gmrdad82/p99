@@ -93,8 +93,9 @@ Item {
         sourceComponent: Component {
             Item {
                 id: medium
-                readonly property int perPage: Math.max(1, Math.min(3, Math.floor(width / Theme.lanePage)))
-                readonly property real pageWidth: Math.min(pages.width, (Theme.phone ? Theme.lanePhone : Theme.lanePage) + Theme.gap)
+                readonly property bool even: Theme.touch && !Theme.phone
+                readonly property int perPage: Math.max(1, Math.min(3, Math.floor(even ? pages.width / Theme.laneLeast : width / Theme.lanePage)))
+                readonly property real pageWidth: even ? pages.width / perPage : Math.min(pages.width, (Theme.phone ? Theme.lanePhone : Theme.lanePage) + Theme.gap)
                 readonly property real thinWidth: Theme.ribbon + Theme.gap
                 readonly property var open: {
                     const out = []
