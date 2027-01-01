@@ -69,11 +69,11 @@ Item {
         readonly property var innerTurned: ({ tag: "inner turned", w: 835, h: 752, lanes: 3 })
 
         function test_the_inner_display_shows_whole_lanes_data() {
-            return [inner, innerTurned]
+            return [inner, innerTurned, { tag: "inner turned, camera at the left", w: 835, h: 752, lanes: 3, safe: "24,0,24,48" }]
         }
 
         function test_the_inner_display_shows_whole_lanes(data) {
-            const app = made(data)
+            const app = made(data, data.safe ? ["safe=" + data.safe] : [])
             const pages = Nav.pick("board:pages")
             for (let first = 0; first <= 6 - data.lanes; ++first) {
                 Nav.page = first

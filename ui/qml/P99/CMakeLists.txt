@@ -198,6 +198,8 @@ qt_add_resources(p99app p99licences PREFIX "/qt" BASE ${PROJECT_SOURCE_DIR} FILE
 if(ANDROID)
     qt_add_android_permission(p99app NAME android.permission.INTERNET)
     qt_add_android_permission(p99app NAME android.permission.RECORD_AUDIO)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS GuiPrivate)
+    target_link_libraries(p99app PRIVATE Qt6::GuiPrivate)
 endif()
 
 target_link_libraries(p99app PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network)
