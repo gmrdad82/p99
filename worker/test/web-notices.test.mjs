@@ -30,7 +30,9 @@ async function stand(kept = {}) {
     const q = route.request();
     if (!st.board || !q.url().startsWith(HOME) || q.method() !== "GET" || !/\/api\/board$/.test(new URL(q.url()).pathname)) return route.fallback();
     st.reads++;
-    return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "https://p99.example.com", "content-type": "application/json" }, body: JSON.stringify(st.board) });
+    const body = JSON.stringify(st.board);
+    await st.hold;
+    return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "https://p99.example.com", "content-type": "application/json" }, body });
   });
   const until = async (ok, said) => {
     const end = Date.now() + 15000;
@@ -62,7 +64,8 @@ async function stand(kept = {}) {
   const change = (key, by, change) => { Object.assign(card(key), change, { changed_by: by }); return said({ type: "assignee", key }); };
   const shown = (key) => page.evaluate((tag) => window.__told.filter((x) => x.tag === tag && !x.gone).length, `p99-juniper/${key}`);
   const told = () => page.evaluate(() => window.__told.map((x) => x.title));
-  return { ctx, page, st, errors, said, card, change, shown, told, come };
+  const send = (ev) => { for (const ws of st.socks) try { ws.send(JSON.stringify(ev)); } catch (e) {} };
+  return { ctx, page, st, errors, said, card, change, shown, told, come, until, send };
 }
 
 const clock = (n) => new Date(Date.parse("2026-12-19T10:00:00Z") + n * 1000).toISOString();
@@ -121,6 +124,37 @@ test("a mention or a reply tells once, and reactions, moves, files, assignments 
   assert.equal(before, 2);
   await s.come();
   assert.deepEqual(await s.told(), [], "a page that comes back says nothing twice");
+  assert.deepEqual(s.errors, []);
+  await s.ctx.close();
+});
+
+test("a mention tells once when a board read began before it, and when a board read brings it before its message", async () => {
+  const s = await stand({ "p99:due-told": JSON.stringify({ "juniper/BUG-12": "2026-12-20" }) });
+  const waits = (key, at) => Object.assign(s.st.board, { mentioned: [...new Set([...s.st.board.mentioned, key])], waits: { ...s.st.board.waits, [key]: { reason: "mention", at } } });
+  const ev = { type: "comment", key: "BUG-31", comment: 7, mentions: ["mira"], by: TOMAS, said: "Look at this", at: clock(1) };
+  await s.said({ type: "assignee", key: "BUG-31" });
+
+  let free;
+  s.st.hold = new Promise((done) => { free = done; });
+  const reads = s.st.reads, word = "Read before the mention";
+  s.card("TSK-39").title = word;
+  s.send({ type: "assignee", key: "BUG-31" });
+  await s.until(() => s.st.reads > reads, "a board read on its way");
+  waits("BUG-31", clock(1));
+  s.send(ev);
+  await s.until(async () => (await s.told()).length === 1, "the mention told");
+  s.st.hold = null;
+  free();
+  await s.until(() => inBoard(s.page, (r, w) => r.querySelector('.p99-card[data-key="TSK-39"]')?.textContent.includes(w), word), "the earlier read shown");
+  assert.equal(await s.shown("BUG-31"), 1, "a read older than the mention leaves its notice");
+  assert.deepEqual(await s.said({ type: "assignee", key: "BUG-31" }), [], "the read that brings the mention");
+  assert.equal(await s.shown("BUG-31"), 1);
+
+  waits("BUG-26", clock(2));
+  assert.equal((await s.said({ type: "assignee", key: "BUG-26" })).length, 1, "the read came first");
+  assert.deepEqual(await s.said({ ...ev, key: "BUG-26", comment: 8, at: clock(2) }), [], "then its message");
+  waits("BUG-26", clock(3));
+  assert.deepEqual((await s.said({ ...ev, key: "BUG-26", comment: 9, said: "And this", at: clock(3) })).map((x) => x[1]), ["And this"], "the next mention");
   assert.deepEqual(s.errors, []);
   await s.ctx.close();
 });

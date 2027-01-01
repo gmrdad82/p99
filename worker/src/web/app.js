@@ -171,14 +171,14 @@ const BOARD_SHELF = "here|";
 const RETRY_MS = 15000;
 
 function readBoard(path) {
-  const whose = shelf;
+  const whose = shelf, began = performance.now();
   return call("GET", at(path)).then((d) => {
     if (whose === shelf && d && d.board && Array.isArray(d.board.lanes) && Array.isArray(d.cards)) {
       const kept = { d, at: Date.now() };
       S.boards.set(path, kept);
       shelvePage(BOARD_SHELF + path, kept);
     }
-    return d;
+    return d && Object.assign({}, d, { asked: { "": began } });
   }, (e) => {
     signedOut(e);
     throw e;
