@@ -80,6 +80,10 @@ QString Device::systemMono() const
 void Device::bars(bool)
 {
 }
+
+void Device::leave()
+{
+}
 #endif
 
 #if !defined(Q_OS_ANDROID) && !defined(P99_PORTAL)
