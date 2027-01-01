@@ -63,7 +63,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: Math.min(height / 2, Theme.tap / 2 + 2)
+        radius: Math.min(Theme.pill(height), Theme.radiusBlunt)
         color: Theme.raised
     }
 
@@ -99,7 +99,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width
             height: 4
-            radius: 2
+            radius: Theme.pill(height)
             color: Theme.tint(Theme.edge, 0.4)
         }
         Rectangle {
@@ -107,7 +107,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width * player.at
             height: 4
-            radius: 2
+            radius: Theme.pill(height)
             color: Theme.accent
         }
         TapHandler { onTapped: point => player.seek(point.position.x / Math.max(1, track.width)) }

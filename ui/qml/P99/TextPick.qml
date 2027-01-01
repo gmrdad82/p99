@@ -324,7 +324,7 @@ Item {
             y: 6
             width: handle.ball
             height: width
-            radius: width / 2
+            radius: Theme.pill(width)
             topRightRadius: handle.start ? 0 : radius
             topLeftRadius: handle.start ? radius : 0
             color: Theme.accent

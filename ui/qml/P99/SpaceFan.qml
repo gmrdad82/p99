@@ -66,7 +66,7 @@ Item {
         z: fan.most + 1
         height: Math.max(10, Math.round(fan.size * 0.36))
         width: Math.max(height, moreText.implicitWidth + height * 0.5)
-        radius: height / 2
+        radius: Theme.pill(height)
         x: fan.width - width + fan.ringWidth + (fan.shown - 1) * fan.step * (fan.shownSpread - 1)
         y: fan.size - height + fan.ringWidth
         color: Theme.lifted

@@ -11,7 +11,7 @@ Item {
     readonly property int tall: Theme.phone ? 46 : 72
     readonly property int fine: Math.ceil(tall * Screen.devicePixelRatio)
     readonly property int gap: 6
-    readonly property int corner: Theme.phone ? 4 : 6
+    readonly property int corner: Theme.phone ? Theme.radiusMark : Theme.radiusSmall
     readonly property int most: ids.length - 1
     readonly property var row: laid(ids, shapes, tall)
     readonly property bool slides: row.wide > width - 24
@@ -167,7 +167,7 @@ Item {
                     anchors.centerIn: parent
                     width: Math.round(strip.tall * 0.42)
                     height: width
-                    radius: width / 2
+                    radius: Theme.pill(width)
                     color: "#8c000000"
                     Icon { anchors.centerIn: parent; name: "play"; size: Math.round(parent.width * 0.6); bg: "#000000"; colour: "#ffffff" }
                 }

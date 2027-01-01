@@ -71,7 +71,7 @@ Item {
                     x: 6
                     width: list.width - 12
                     height: visible ? Theme.fit(52) : 0
-                    radius: Theme.radiusChip
+                    radius: Theme.pill(height)
                     color: Backend.allSpaces || allHover.hovered ? Theme.raised : "transparent"
                     Row {
                         x: Theme.gapLarge
@@ -140,7 +140,7 @@ Item {
                     x: 6
                     width: list.width - 12
                     height: visible ? Theme.fit(48) : 0
-                    radius: Theme.radiusChip
+                    radius: Theme.pill(height)
                     color: peopleHover.hovered ? Theme.raised : "transparent"
                     Row {
                         x: Theme.gapLarge
@@ -158,7 +158,7 @@ Item {
                     x: 6
                     width: list.width - 12
                     height: visible ? Theme.fit(48) : 0
-                    radius: Theme.radiusChip
+                    radius: Theme.pill(height)
                     color: newHover.hovered ? Theme.raised : "transparent"
                     Row {
                         x: Theme.gapLarge
@@ -175,7 +175,7 @@ Item {
                     x: 6
                     width: list.width - 12
                     height: Theme.fit(48)
-                    radius: Theme.radiusChip
+                    radius: Theme.pill(height)
                     color: joinHover.hovered ? Theme.raised : "transparent"
                     Row {
                         x: Theme.gapLarge
@@ -207,7 +207,7 @@ Item {
         height: shown ? Theme.fit(52) : 0
         z: lifted ? 2 : 0
         readonly property bool current: row.slug === Backend.space && !Backend.allSpaces
-        radius: lifted ? Theme.radius : Theme.radiusChip
+        radius: Theme.pill(height)
         color: lifted || current || spaceHover.hovered || activeFocus ? Theme.raised : "transparent"
         activeFocusOnTab: shown
         Accessible.role: Accessible.Button
@@ -231,7 +231,7 @@ Item {
             Nav.spaceSheet = false
             Nav.go("board")
         }
-        Rectangle { visible: spaceRow.lifted; anchors.fill: parent; anchors.margins: -1; anchors.topMargin: 3; z: -1; radius: Theme.radius + 1; color: Theme.shadow }
+        Rectangle { visible: spaceRow.lifted; anchors.fill: parent; anchors.margins: -1; anchors.topMargin: 3; z: -1; radius: Theme.pill(height); color: Theme.shadow }
         Icon {
             objectName: "grip"
             name: "grip"

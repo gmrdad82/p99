@@ -37,7 +37,7 @@ Item {
         anchors.centerIn: parent
         width: face.size + face.ring * 2
         height: width
-        radius: width / 2
+        radius: Theme.pill(width)
         color: face.ground
     }
 
@@ -61,12 +61,12 @@ Item {
                 anchors.centerIn: parent
                 width: face.badge + face.ring * 2
                 height: width
-                radius: width / 2
+                radius: Theme.pill(width)
                 color: face.ground
             }
             Rectangle {
                 anchors.fill: parent
-                radius: width / 2
+                radius: Theme.pill(width)
                 color: Theme.badge
             }
             Spark {

@@ -11,6 +11,6 @@ Rectangle {
     property bool letters: true
     width: size
     height: size
-    radius: square ? Theme.spaceRadius(width) : width / 2
+    radius: square ? Theme.spaceRadius(width) : Theme.pill(width)
     InkCentred { id: label; objectName: "letter"; visible: m.letters && m.text.length > 0; text: m.text; strong: true; size: m.textSize; color: m.ink }
 }

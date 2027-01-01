@@ -19,7 +19,7 @@ Rectangle {
     objectName: "mark-seat"
     width: side
     height: side
-    radius: Theme.corner(Theme.radiusChip, height)
+    radius: Theme.pill(height)
     color: on ? Theme.tint(Theme.accent, Theme.dark ? 0.36 : 0.22) : hover.hovered ? Theme.panel : "transparent"
     Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
     Accessible.role: role
@@ -31,8 +31,8 @@ Rectangle {
     ToolTip.text: tip
     ToolTip.delay: 400
 
-    Mark { objectName: "seat-mark"; anchors.centerIn: parent; value: seat.mark; size: Math.min(18, seat.side - 6); ring: seat.on ? Theme.ink : Theme.faint }
-    Icon { visible: seat.glyph.length > 0; anchors.centerIn: parent; name: seat.glyph; size: 14; colour: Theme.soft }
+    Mark { objectName: "seat-mark"; anchors.centerIn: parent; value: seat.mark; size: Theme.centred(Math.min(18, seat.side - 6), seat.side); ring: seat.on ? Theme.ink : Theme.faint }
+    Icon { visible: seat.glyph.length > 0; anchors.centerIn: parent; name: seat.glyph; size: Theme.centred(14, seat.side); colour: Theme.soft }
     HoverHandler { id: hover; enabled: seat.live; cursorShape: Qt.PointingHandCursor }
     TapHandler { enabled: seat.live; gesturePolicy: TapHandler.WithinBounds; margin: seat.around; onTapped: seat.pressed() }
     Tag { name: seat.tag }

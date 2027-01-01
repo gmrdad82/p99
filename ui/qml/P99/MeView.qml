@@ -798,7 +798,7 @@ Page {
             Words { x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: "Keyboard shortcuts"; width: parent.width - x - 80 }
             Rectangle {
                 anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter
-                width: height; height: Theme.fit(24); radius: 6
+                width: height; height: Theme.fit(24); radius: Theme.radiusSmall
                 color: Theme.raised; border.width: 1; border.color: Theme.hairline
                 Words { anchors.centerIn: parent; text: "?"; strong: true; size: Theme.small }
             }

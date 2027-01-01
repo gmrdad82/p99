@@ -38,7 +38,7 @@ Item {
                 Rectangle {
                     width: 8
                     height: 8
-                    radius: 4
+                    radius: Theme.pill(height)
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: -0.67
                     color: dot.link === "offline" ? Theme.bad : dot.link === "connecting" || dot.link === "resting" ? Theme.warn : Theme.good

@@ -31,7 +31,7 @@ Item {
         anchors.centerIn: parent
         width: mark.dot
         height: mark.dot
-        radius: width / 2
+        radius: Theme.pill(width)
         color: Theme.projectInk(mark.tint)
     }
 

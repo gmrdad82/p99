@@ -343,7 +343,7 @@ Rectangle {
             onClicked: viewer.step(modelData)
             Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
             background: Rectangle {
-                radius: width / 2
+                radius: Theme.pill(width)
                 color: arrow.down ? "#f03a4660" : arrow.hovered ? "#f0283246" : "#db141a26"
                 border.width: 1.5
                 border.color: "#8cffffff"

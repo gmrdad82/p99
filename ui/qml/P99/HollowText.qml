@@ -36,7 +36,7 @@ Item {
             height: Theme.control + Theme.gapLarge
             Repeater {
                 model: [84, 110, 96]
-                Hollow { required property int modelData; width: Math.min(pane.width / 3 - 6, Theme.span(modelData)); height: Theme.control; radius: Theme.corner(Theme.radiusControl, height); anchors.verticalCenter: parent.verticalCenter }
+                Hollow { required property int modelData; width: Math.min(pane.width / 3 - 6, Theme.span(modelData)); height: Theme.control; radius: Theme.pill(height); anchors.verticalCenter: parent.verticalCenter }
             }
         }
         Repeater {
@@ -51,7 +51,7 @@ Item {
                 required property int index
                 width: pane.width
                 height: Theme.glyph(38) + Theme.gapLarge
-                Hollow { width: Theme.glyph(38); height: width; radius: width / 2 }
+                Hollow { width: Theme.glyph(38); height: width; radius: Theme.pill(width) }
                 Hollow { x: Theme.glyph(50); y: 4; width: Theme.span(90) }
                 Hollow { x: Theme.glyph(50); y: 4 + Theme.fit(20); width: (note.width - x) * (note.index ? 0.55 : 0.85); height: Theme.fit(12) }
             }

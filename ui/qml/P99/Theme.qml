@@ -173,8 +173,10 @@ QtObject {
     readonly property int radius: radiusControl
     readonly property int radiusLarge: radiusMenu
     readonly property int radiusEditor: radiusControl
-    function corner(size, height) { return Math.min(size, height / 2) }
+    readonly property int radiusMark: 5
+    readonly property int radiusBlunt: 18
     function pill(height) { return height / 2 }
+    function centred(size, face) { return Math.round(size) + (Math.round(size) + Math.round(face)) % 2 }
     readonly property real spaceCorner: 0.28
     function spaceRadius(side) { return side * spaceCorner }
 

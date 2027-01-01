@@ -48,8 +48,8 @@ Button {
             id: row
             anchors.centerIn: parent
             spacing: 6
-            Mark { objectName: "btn-mark"; value: b.mark; size: Theme.glyph(18); anchors.verticalCenter: parent.verticalCenter }
-            Icon { visible: b.glyph.length > 0; name: b.glyph; colour: b.fore; size: Theme.glyph(b.drawn); opacity: b.showing ? work.breath : 1; anchors.verticalCenter: parent.verticalCenter }
+            Mark { objectName: "btn-mark"; value: b.mark; size: b.circle ? Theme.centred(Theme.glyph(18), b.face) : Theme.glyph(18); anchors.verticalCenter: parent.verticalCenter }
+            Icon { visible: b.glyph.length > 0; name: b.glyph; colour: b.fore; size: b.circle ? Theme.centred(Theme.glyph(b.drawn), b.face) : Theme.glyph(b.drawn); opacity: b.showing ? work.breath : 1; anchors.verticalCenter: parent.verticalCenter }
             Item {
                 visible: b.text.length > 0
                 implicitWidth: label.implicitWidth
@@ -73,7 +73,7 @@ Button {
                     visible: b.showing
                     width: Math.max(10, Math.round(label.width * 0.3))
                     height: 2
-                    radius: 1
+                    radius: Theme.pill(height)
                     y: label.height + 2
                     x: (label.width - width) * work.sweep
                     color: b.fore
@@ -87,7 +87,7 @@ Button {
                 sourceComponent: Rectangle {
                     width: Theme.glyph(18)
                     height: width
-                    radius: width / 2
+                    radius: Theme.pill(width)
                     color: b.look === "primary" ? Theme.panel : "transparent"
                     Spark { objectName: "btn-agent"; anchors.centerIn: parent; via: b.via; ink: Theme.ink; hushed: true; size: Theme.glyph(14) }
                 }
@@ -100,7 +100,7 @@ Button {
         anchors.centerIn: parent
         width: b.circle ? b.face : parent.width
         height: b.face
-        radius: b.round ? Theme.pill(height) : Theme.corner(Theme.radiusControl, height)
+        radius: Theme.pill(height)
         color: b.look === "primary" ? (b.down ? Theme.accentPress : b.hovered && !b.waiting ? Theme.accentHover : Theme.accent)
              : b.look === "danger" ? (b.down || b.hovered && !b.waiting ? Theme.dangerPress : Theme.danger)
              : b.look === "plain" ? (b.down || b.hovered && !b.waiting ? Theme.lifted : Theme.raised)

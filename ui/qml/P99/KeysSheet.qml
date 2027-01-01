@@ -117,7 +117,7 @@ Item {
                                                             objectName: "keycap"
                                                             width: Math.max(24, cap.implicitWidth + 12)
                                                             height: Theme.fit(24)
-                                                            radius: 6
+                                                            radius: Theme.radiusSmall
                                                             color: Theme.raised
                                                             border.width: 1
                                                             border.color: Theme.edge

@@ -26,7 +26,7 @@ Rectangle {
         anchors.centerIn: parent
         width: parent.width
         height: seg.face
-        radius: Theme.corner(Theme.radiusControl, height)
+        radius: Theme.pill(height)
         color: Theme.raised
     }
 
@@ -66,7 +66,7 @@ Rectangle {
                 readonly property real need: Math.max(seg.face - 4, label.implicitWidth + 20 + (modelData.kind !== undefined ? 22 : 0) + (modelData.glyph !== undefined ? 20 : 0))
                 width: seg.tight ? (seg.width - 4) * need / seg.need : (seg.width - 4) / seg.options.length
                 height: row.height
-                radius: Theme.corner(Theme.radiusChip, height)
+                radius: Theme.pill(height)
                 color: on ? Theme.accent : "transparent"
                 Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
                 Row {

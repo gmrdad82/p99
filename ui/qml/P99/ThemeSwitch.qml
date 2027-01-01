@@ -36,7 +36,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
         height: sw.cell + 4
-        radius: Theme.corner(Theme.radiusControl, height)
+        radius: Theme.pill(height)
         color: Theme.raised
     }
 
@@ -46,7 +46,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: sw.cell
         height: sw.cell
-        radius: Theme.corner(Theme.radiusChip, height)
+        radius: Theme.pill(height)
         color: Theme.accent
         Behavior on x { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
     }
@@ -81,7 +81,7 @@ Item {
                 ToolTip.delay: 500
                 Rectangle {
                     anchors.fill: parent
-                    radius: Theme.corner(Theme.radiusChip, height)
+                    radius: Theme.pill(height)
                     color: "transparent"
                     border.width: cell.activeFocus ? 2 : 0
                     border.color: Theme.accent

@@ -32,7 +32,7 @@ Item {
         anchors.centerIn: parent
         width: 28
         height: 28
-        radius: Theme.radiusSmall
+        radius: Theme.pill(height)
         color: grip.dragging || hover.hovered ? Theme.raised : "transparent"
         border.width: grip.activeFocus ? 2 : 0
         border.color: Theme.accent

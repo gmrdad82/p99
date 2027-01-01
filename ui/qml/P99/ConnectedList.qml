@@ -143,7 +143,7 @@ Column {
                                 objectName: "pill"
                                 width: Math.min(chipRow.implicitWidth + Theme.gap * 2, names.width)
                                 height: Theme.fit(26)
-                                radius: Theme.corner(Theme.radiusChip, height)
+                                radius: Theme.pill(height)
                                 color: Theme.raised
                                 Row {
                                     id: chipRow

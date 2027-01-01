@@ -2,6 +2,36 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Windows (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.70
+
+- Everything you press has fully round ends: buttons, menu rows, filters, labels, the search field and every other field of one line. A button with only an icon is a circle, with its icon in the exact middle.
+- In a group of buttons the chosen one is round on both sides. Cards, lanes, sheets, pictures and boxes for longer text keep their corners.
+
+## macOS 1.7.70
+
+- Everything you press has fully round ends: buttons, menu rows, filters, labels, the search field and every other field of one line. A button with only an icon is a circle, with its icon in the exact middle.
+- In a group of buttons the chosen one is round on both sides. Cards, lanes, sheets, pictures and boxes for longer text keep their corners.
+
+## Windows 1.7.70
+
+- Everything you press has fully round ends: buttons, menu rows, filters, labels, the search field and every other field of one line. A button with only an icon is a circle, with its icon in the exact middle.
+- In a group of buttons the chosen one is round on both sides. Cards, lanes, sheets, pictures and boxes for longer text keep their corners.
+
+## Web 1.8.55
+
+- Everything you press has fully round ends: buttons, menu rows, filters, labels, the search field and every other field of one line. A button with only an icon is a circle, with its icon in the exact middle.
+- In a group of buttons the chosen one is round on both sides. Cards, lanes, sheets, pictures and boxes for longer text keep their corners.
+
+## Android 1.0.59
+
+- Everything you press has fully round ends: buttons, menu rows, filters, labels, the search field and every other field of one line. A button with only an icon is a circle, with its icon in the exact middle.
+- In a group of buttons the chosen one is round on both sides. Cards, lanes, sheets, pictures and boxes for longer text keep their corners.
+
+## iOS 1.0.56
+
+- Everything you press has fully round ends: buttons, menu rows, filters, labels, the search field and every other field of one line. A button with only an icon is a circle, with its icon in the exact middle.
+- In a group of buttons the chosen one is round on both sides. Cards, lanes, sheets, pictures and boxes for longer text keep their corners.
+
 ## Linux 1.7.69
 
 - The nightly backup and `p99 export` keep a space whose cards hold videos. A video's still is kept beside it as `<key>.frame`.

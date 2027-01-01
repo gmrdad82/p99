@@ -19,7 +19,7 @@ Rectangle {
     implicitWidth: Math.max(implicitHeight, Math.min(Math.ceil(label.implicitWidth) + 16 + lead, most))
     implicitHeight: Theme.around(Theme.fit(20), textSize, Font.DemiBold)
     visible: project.length > 0
-    radius: Theme.corner(Theme.radiusChip, height)
+    radius: Theme.pill(height)
     color: Theme.projectGround(tint)
     border.width: 1
     border.color: Theme.tint(Theme.projectInk(tint), 0.32)

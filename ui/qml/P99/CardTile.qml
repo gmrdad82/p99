@@ -346,7 +346,7 @@ Rectangle {
                     visible: tile.picked && !tile.ghost
                     width: CardShape.glyph
                     height: width
-                    radius: 5
+                    radius: Theme.radiusMark
                     color: Theme.accent
                     anchors.verticalCenter: parent.verticalCenter
                     Icon { anchors.centerIn: parent; name: "check"; size: parent.width - 4; colour: Theme.accentInk; bg: Theme.accent }
@@ -563,7 +563,7 @@ Rectangle {
         visible: tile.floating && Carry.keys.length > 1
         width: Math.max(28, many.implicitWidth + 14)
         height: Theme.fit(28)
-        radius: 14
+        radius: Theme.pill(height)
         x: tile.width - width / 2 - 4
         y: -10
         color: Theme.accent
