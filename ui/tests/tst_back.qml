@@ -366,6 +366,39 @@ Item {
             verify(!back())
         }
 
+        Component {
+            id: handset
+            QtObject {
+                signal back()
+                property int left: 0
+                property bool dark: true
+                property real textScale: 1
+                property bool stillMotion: true
+                property string systemFont: ""
+                property string systemMono: ""
+                function leave() { left++ }
+            }
+        }
+
+        function test_a_swipe_back_needs_no_focus_and_leaves_only_from_the_board_data() { return faces.slice(0, 2) }
+        function test_a_swipe_back_needs_no_focus_and_leaves_only_from_the_board(d) {
+            const before = Theme.device
+            const hand = createTemporaryObject(handset, top)
+            Theme.device = hand
+            const app = board(d)
+            top.forceActiveFocus()
+            Nav.go("me")
+            Nav.open("BUG-12", "juniper")
+            hand.back()
+            verify(!Nav.openKey.length, "the card closes")
+            hand.back()
+            compare(Nav.view, "board")
+            compare(hand.left, 0)
+            hand.back()
+            compare(hand.left, 1, "the board leaves")
+            Theme.device = before
+        }
+
         function test_each_sheet_closes_by_back_and_by_a_pull_data() { return faces }
         function test_each_sheet_closes_by_back_and_by_a_pull(d) {
             const app = board(d)

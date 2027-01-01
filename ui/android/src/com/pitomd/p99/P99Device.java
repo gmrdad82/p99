@@ -16,7 +16,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -31,8 +35,31 @@ public final class P99Device {
     private static final int[] WEIGHTS = { 400, 500, 600, 700 };
     private static boolean watching = false;
     private static Boolean barsDark = null;
+    private static Activity heeded = null;
 
     private static native void changed(boolean dark, float textScale, boolean still);
+    private static native void back();
+
+    private static void heed(Activity activity) {
+        if (heeded == activity)
+            return;
+        heeded = activity;
+        final OnBackInvokedCallback heed = () -> {
+            final View all = activity.getWindow().getDecorView();
+            final WindowInsets now = all.getRootWindowInsets();
+            final WindowInsetsController bars = all.getWindowInsetsController();
+            if (bars != null && now != null && now.isVisible(WindowInsets.Type.ime()))
+                bars.hide(WindowInsets.Type.ime());
+            else
+                back();
+        };
+        activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT + 1, heed);
+    }
+
+    public static void leave(Context context) {
+        if (context instanceof Activity)
+            ((Activity) context).runOnUiThread(() -> ((Activity) context).moveTaskToBack(true));
+    }
 
     private static Configuration now(Context context) {
         return context.getApplicationContext().getResources().getConfiguration();
@@ -85,6 +112,8 @@ public final class P99Device {
                     });
             }
             tell(app, now(app));
+            if (context instanceof Activity)
+                heed((Activity) context);
         });
     }
 

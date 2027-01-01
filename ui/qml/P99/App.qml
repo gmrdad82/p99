@@ -1018,6 +1018,14 @@ FocusScope {
             anchors.horizontalCenterOffset: (Nav.safeLeft - Nav.safeRight) / 2
             width: Math.min(parent.width - Nav.safeLeft - Nav.safeRight - 24, Math.max(820, selectBar.wish))
         }
+        Connections {
+            target: Theme.device
+            ignoreUnknownSignals: true
+            function onBack() {
+                if (!keys.closeTop())
+                    Theme.device.leave()
+            }
+        }
         EdgeSwipe {
             objectName: "edge-swipe"
             z: 58
