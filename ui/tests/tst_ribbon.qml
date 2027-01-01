@@ -684,7 +684,7 @@ Item {
             compare(Nav.cls, "medium")
             const pages = Nav.pick("board:pages")
             compare(pages.perPage, 3)
-            const page = 300 + Theme.gap
+            const page = pages.width / 3
             compare(lane(1).width, 44)
             compare(lane(4).width, 44)
             for (const i of [0, 2, 3, 5])
@@ -725,14 +725,14 @@ Item {
             t.release(0, top, to.x, to.y).commit()
             wait(30)
             compare(keys(1), [key])
-            fuzzyCompare(thin.width, 300, 0.01)
+            fuzzyCompare(thin.width, pages.width / 3 - Theme.gap, 0.01)
         }
 
         function test_on_a_tablet_the_ribbon_grows_and_shrinks_eased() {
             make(["empty=planned", "touch=1"], 1032, 1376)
             const pages = Nav.pick("board:pages")
             const thin = lane(1)
-            const full = 300
+            const full = pages.width / 3 - Theme.gap
             Theme.still = false
             const key = keys(0)[0]
             let mid = false

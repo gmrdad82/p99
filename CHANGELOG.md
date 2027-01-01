@@ -2,6 +2,35 @@
 
 All notable changes to P99 are listed here, newest first. From 1.0 each lane has its own version, released on its own (`ui/package/versions`): Linux (the app and the `p99` it ships), macOS (the app and its `p99`), Windows (the app and its `p99`), Web (the Worker and the web board), Android and iOS, each in its own `## <Lane> X.Y.Z` section; only `Z` moves, and Android and iOS restart at 1.0.0. The `## v5.x` sections below are the history before the lanes, when one version covered desktop, the web board, the Worker and `p99`.
 
+## Linux 1.7.71
+
+- A half-written comment stays in sight when the window changes its width.
+- The shade at the side of the board stands only over a lane that is cut, not over one that ends there.
+
+## macOS 1.7.71
+
+- A half-written comment stays in sight when the window changes its width.
+- The shade at the side of the board stands only over a lane that is cut, not over one that ends there.
+
+## Windows 1.7.71
+
+- A half-written comment stays in sight when the window changes its width.
+- The shade at the side of the board stands only over a lane that is cut, not over one that ends there.
+
+## Android 1.0.61
+
+- P99 fits a phone that folds, on both of its screens and turned either way. The open screen shows two whole lanes upright and three turned.
+- An open card has its text beside its comments when the screen is wide enough, each with its own scroll.
+- Folding, unfolding or turning keeps the app where it was: the card stays open at the place you read, and a half-written comment keeps its text and stays in sight.
+- The shade at the side of the board stands only over a lane that is cut, not over one that ends there.
+
+## iOS 1.0.57
+
+- On an iPad the lanes fill the width of the board exactly, so none is cut.
+- An open card has its text beside its comments when the screen is wide enough, each with its own scroll.
+- Turning the screen keeps the card open at the place you read, and a half-written comment stays in sight.
+- The shade at the side of the board stands only over a lane that is cut, not over one that ends there.
+
 ## Android 1.0.60
 
 - Swiping back always goes to the screen you came from inside P99. Only from the board does it leave the app.

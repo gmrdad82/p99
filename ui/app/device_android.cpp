@@ -7,16 +7,44 @@
 #include <QtCore/QMetaObject>
 #include <QtCore/QPointer>
 #include <QtGui/QFontDatabase>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QScreen>
+#include <QtGui/QWindow>
+
+#include <qpa/qplatformscreen.h>
+#include <qpa/qplatformwindow.h>
+#include <qpa/qwindowsysteminterface.h>
 
 namespace {
 const char* const Side = "com/pitomd/p99/P99Device";
 QPointer<Device> theDevice;
+
+void fitTheScreen()
+{
+    QScreen* screen = QGuiApplication::primaryScreen();
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    const QJniObject metrics = context.callObjectMethod("getApplicationContext", "()Landroid/content/Context;")
+                                   .callObjectMethod("getResources", "()Landroid/content/res/Resources;")
+                                   .callObjectMethod("getDisplayMetrics", "()Landroid/util/DisplayMetrics;");
+    if (!screen || !metrics.isValid())
+        return;
+    const qreal density = metrics.getField<jfloat>("density");
+    QJniObject::callStaticMethod<void>("org/qtproject/qt/android/QtDisplayManager", "handleScreenDensityChanged", "(D)V", jdouble(density));
+    const QDpi dpi = screen->handle()->logicalDpi();
+    QWindowSystemInterface::handleScreenLogicalDotsPerInchChange(screen, dpi.first, dpi.second);
+    const QWindowList windows = QGuiApplication::topLevelWindows();
+    for (QWindow* window : windows) {
+        if (window->handle())
+            QWindowSystemInterface::handleGeometryChange(window, window->handle()->geometry());
+    }
+}
 
 void p99DeviceChanged(JNIEnv*, jclass, jboolean dark, jfloat scale, jboolean still)
 {
     QMetaObject::invokeMethod(QCoreApplication::instance(), [dark, scale, still] {
         if (!theDevice)
             return;
+        fitTheScreen();
         theDevice->takeDark(dark);
         theDevice->takeTextScale(qRound(scale * 1000) / 1000.0);
         theDevice->takeStillMotion(still);

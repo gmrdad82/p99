@@ -15,7 +15,13 @@ Item {
         }
         return { gone: 0, left: 0 }
     }
-    readonly property real rest: view.contentWidth - view.contentX - view.width
+    readonly property real rest: {
+        const to = view.contentX + view.width
+        for (const one of held.children)
+            if (one.visible && one.width > 0 && one.x < to && one.x + one.width > to)
+                return one.x + one.width - to
+        return 0
+    }
     x: view.contentX
     width: view.width
     height: view.height

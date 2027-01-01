@@ -376,11 +376,8 @@ fn a_card_in_an_agents_own_chat_is_one_link_its_own_apps_can_open() {
         assert!(working.contains(said), "{said}: {working}");
     }
     let reading = own("reading.md", start);
-    for said in [
-        "one link with the key alone as its text (`[BUG-12](…)`) and `url` as its address, whichever agent you are",
-    ] {
-        assert!(reading.contains(said), "{said}: {reading}");
-    }
+    let said = "one link with the key alone as its text (`[BUG-12](…)`) and `url` as its address, whichever agent you are";
+    assert!(reading.contains(said), "{said}: {reading}");
 }
 
 #[test]

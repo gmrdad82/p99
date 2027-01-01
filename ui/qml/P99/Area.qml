@@ -29,6 +29,13 @@ TextArea {
         settling = false
     }
 
+    function fit() {
+        const f = parent ? parent.parent : null
+        if (f instanceof Flickable && f.contentItem === parent && Math.abs(f.contentHeight - implicitHeight) > 0.5)
+            f.contentHeight = implicitHeight
+    }
+
+    onWidthChanged: Qt.callLater(fit)
     onTextChanged: if (made && !settling && keep.length) Drafts.put(keep, text, fresh)
     onTypedChanged: if (!typed) settle()
     onKeepChanged: settle()
