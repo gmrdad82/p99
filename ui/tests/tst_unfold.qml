@@ -19,6 +19,7 @@ Item {
         }
 
         function cleanup() {
+            Nav.keyboardRect = null
             Nav.replyText = ""
             Nav.composing = false
             Nav.page = 0
@@ -163,6 +164,36 @@ Item {
                 const at = box(findChild(app, "reply-scroll"), app)
                 verify(at.x >= 0 && at.r <= face.w && at.b <= face.h, face.tag + " " + JSON.stringify(at))
             }
+        }
+
+        function test_turning_with_the_keyboard_up_keeps_the_comment_in_sight_data() {
+            return [{ tag: "turned", from: inner, to: innerTurned }, { tag: "unfolded", from: cover, to: inner }, { tag: "folded", from: inner, to: cover }]
+        }
+
+        function test_turning_with_the_keyboard_up_keeps_the_comment_in_sight(data) {
+            const app = made(data.from)
+            Theme.still = false
+            card()
+            const keys = face => Qt.rect(0, face.h - 320, face.w, 320)
+            const reply = Nav.pick("detail:reply")
+            reply.text = "Half a sentence"
+            reply.forceActiveFocus()
+            Nav.keyboardRect = keys(data.from)
+            wait(600)
+            const scroll = findChild(app, "reply-scroll")
+            compare(scroll.contentY, 0)
+            Nav.keyboardRect = Qt.rect(0, data.to.h - 700, data.to.w, 700)
+            app.width = data.to.w
+            app.height = data.to.h
+            wait(Theme.fast + 30)
+            Nav.keyboardRect = keys(data.to)
+            wait(900)
+            compare(reply.text, "Half a sentence")
+            const line = reply.positionToRectangle(0)
+            const at = reply.mapToItem(scroll, line.x, line.y)
+            verify(at.y >= 0 && at.y + line.height <= scroll.height, JSON.stringify({ at: at.y, tall: scroll.height, moved: scroll.contentY, margin: scroll.bottomMargin }))
+            compare(scroll.bottomMargin, 0)
+            Nav.keyboardRect = null
         }
 
         function test_folding_keeps_the_comment_being_read() {
