@@ -1788,7 +1788,7 @@ Item {
                 if ((kind === "pill" || kind === "circle" || kind === "avatar") && item.width > 0 && item.height > 0) {
                     seen[kind] += 1
                     const label = where + " " + kind + " " + item.width.toFixed(1) + "×" + item.height.toFixed(1) + " r" + (item.radius !== undefined ? item.radius.toFixed(1) : "-") + " in " + String(item.parent)
-                    if (kind === "pill" && ([Theme.radiusControl, Theme.radiusChip, Theme.radiusMenu, item.height].every(r => Math.abs(item.radius - Math.min(r, item.height / 2)) > 0.5) || item.width < item.height - 0.5))
+                    if (kind === "pill" && (Math.abs(item.radius - item.height / 2) > 0.5 || item.width < item.height - 0.5))
                         bad.push(label)
                     if (kind === "circle" && (Math.abs(item.width - item.height) > 0.5 || Math.abs(item.radius - item.height / 2) > 0.5))
                         bad.push(label)
@@ -1817,7 +1817,7 @@ Item {
             return seen
         }
 
-        function test_every_control_has_a_shared_corner_or_is_a_circle_data() {
+        function test_every_control_has_round_ends_or_is_a_circle_data() {
             return [
                 { tag: "wide", w: 2560, h: 1440, args: [] },
                 { tag: "medium", w: 1032, h: 1376, args: [] },
@@ -1826,7 +1826,7 @@ Item {
             ]
         }
 
-        function test_every_control_has_a_shared_corner_or_is_a_circle(d) {
+        function test_every_control_has_round_ends_or_is_a_circle(d) {
             const app = make(d.args, d.w, d.h)
             const board = shapes(app, d.tag + " board")
             verify(board.pill > 0 && board.avatar > 0 && board.space > 0, JSON.stringify(board))
@@ -2165,7 +2165,7 @@ Item {
             verify(p.x + panel.width <= app.width - 7 && p.x >= 7, "inside the window")
             compare(panel.radius, Theme.radiusLarge)
             const edit = Nav.pick("manage:edit")
-            compare(edit.children[0].radius, Theme.radiusChip, "rounded rows inside the rounded panel")
+            compare(edit.children[0].radius, edit.children[0].height / 2, "rows with round ends inside the rounded panel")
             keyClick(Qt.Key_Escape)
             Nav.sheet = ""
             Nav.close()
@@ -2188,7 +2188,7 @@ Item {
             Nav.projectSheet = true
             tryVerify(() => Nav.pick("psheet:all") !== null, 5000)
             const all = Nav.pick("psheet:all")
-            compare(all.radius, Theme.radiusChip)
+            compare(all.radius, all.height / 2)
             compare(all.x, 6)
             verify(findChild(all, "psheet-tick").visible, "All projects is the current row")
             Nav.projectSheet = false
@@ -3446,7 +3446,7 @@ Item {
             verify(tab, "a lane tab")
             compare(tab.height, d.hit)
             compare(tab.background.height, 28)
-            compare(tab.background.radius, 8)
+            compare(tab.background.radius, 14)
             verify(tab.background.width >= 28)
         }
 

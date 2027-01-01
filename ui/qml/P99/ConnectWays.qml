@@ -29,7 +29,7 @@ Column {
             width: parent.width - copyButton.width - Theme.gap
             height: copyText.height + Theme.gap * 2
             anchors.verticalCenter: parent.verticalCenter
-            radius: Theme.radiusChip
+            radius: Theme.radiusControl
             color: Theme.raised
             TextEdit {
                 id: copyText

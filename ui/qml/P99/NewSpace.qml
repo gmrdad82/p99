@@ -305,7 +305,7 @@ Page {
                             objectName: "circle"
                             width: 22
                             height: 22
-                            radius: 11
+                            radius: Theme.pill(height)
                             anchors.verticalCenter: parent.verticalCenter
                             color: parent.status === "done" ? Theme.good : parent.status === "failed" ? Theme.bad : "transparent"
                             border.width: parent.status === "done" || parent.status === "failed" ? 0 : 2

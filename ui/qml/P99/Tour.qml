@@ -335,7 +335,7 @@ Item {
         property real press: 0
         width: 40
         height: 40
-        radius: 20
+        radius: Theme.pill(height)
         x: cx - 20
         y: cy - 20
         scale: 1 - press * 0.22

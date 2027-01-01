@@ -47,7 +47,7 @@ export function focusCss(at = "") {
 }
 
 export function lookCss(raw) {
-  const shapes = Object.entries(parsed(raw).shapes).map(([name, size]) => `--d-r-${name}:calc(${size}*var(--u));`).join("");
+  const shapes = Object.entries(parsed(raw).shapes).map(([name, size]) => `--d-r-${name}:calc(${size}*var(--u));`).join("") + "--d-r-pill:999px;";
   return `:host{${vars(raw, false)}${shapes}}\n${focusCss(":host ")}\n`;
 }
 

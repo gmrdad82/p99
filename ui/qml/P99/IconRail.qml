@@ -29,6 +29,7 @@ Rectangle {
         width: 44
         height: 44
         anchors.horizontalCenter: parent.horizontalCenter
+        radius: Theme.pill(height)
         color: "transparent"
         Accessible.role: Accessible.Button
         Accessible.name: spot.tip
@@ -53,12 +54,12 @@ Rectangle {
             anchors.centerIn: parent
             width: Theme.control + 2
             height: width
-            radius: Theme.corner(Theme.radiusControl, height)
+            radius: Theme.pill(height)
             color: spot.selected ? (spot.ringed ? Theme.tint(Theme.accent, 0.15) : Theme.lifted) : spotHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
             border.width: spot.selected && spot.ringed ? 1 : 0
             border.color: Theme.tint(Theme.accent, 0.45)
         }
-        Icon { visible: spot.glyph.length > 0; anchors.centerIn: parent; name: spot.glyph; size: 18; bg: spot.selected ? Theme.lifted : Theme.rail; colour: spot.selected ? (spot.ringed ? Theme.accent : Theme.ink) : Theme.soft }
+        Icon { visible: spot.glyph.length > 0; anchors.centerIn: parent; name: spot.glyph; size: Theme.centred(18, Theme.control + 2); bg: spot.selected ? Theme.lifted : Theme.rail; colour: spot.selected ? (spot.ringed ? Theme.accent : Theme.ink) : Theme.soft }
         Monogram {
             visible: spot.label.length > 0 && !spotPicture.ready
             anchors.centerIn: parent
@@ -77,7 +78,7 @@ Rectangle {
             anchors.centerIn: parent
             size: Theme.control
             source: spot.project.length ? Backend.projectIcon(spot.project, spot.space) : ""
-            Rectangle { visible: spot.selected; anchors.fill: parent; anchors.margins: -3; radius: width / 2; color: "transparent"; border.width: 2; border.color: spot.tint }
+            Rectangle { visible: spot.selected; anchors.fill: parent; anchors.margins: -3; radius: Theme.pill(width); color: "transparent"; border.width: 2; border.color: spot.tint }
         }
         Rectangle {
             visible: spot.badge > 0
@@ -87,7 +88,7 @@ Rectangle {
             objectName: "pill"
             width: Math.max(height, badgeWords.implicitWidth + 8)
             height: Math.max(12, Math.round(badgeWords.size * 1.4) + 1)
-            radius: Theme.corner(Theme.radiusChip, height)
+            radius: Theme.pill(height)
             color: Theme.accent
             Words { id: badgeWords; anchors.centerIn: parent; text: Theme.short(spot.badge); Accessible.name: spot.badge; size: Math.min(Theme.sp(11), 13); strong: true; color: Theme.accentInk }
         }
@@ -242,7 +243,7 @@ Rectangle {
                 anchors.centerIn: parent
                 width: Theme.control + 2
                 height: width
-                radius: Theme.corner(Theme.radiusControl, height)
+                radius: Theme.pill(height)
                 color: Nav.view === "me" ? Theme.lifted : "transparent"
             }
             Avatar { anchors.centerIn: parent; who: Backend.me.username; name: Backend.me.name; size: 24 }

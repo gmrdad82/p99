@@ -50,7 +50,7 @@ ComboBox {
                 anchors.centerIn: parent
                 width: 10
                 height: 10
-                radius: box.squareDots ? Theme.spaceRadius(width) : width / 2
+                radius: box.squareDots ? Theme.spaceRadius(width) : Theme.pill(width)
                 color: box.dotAt(box.currentIndex) || "transparent"
             }
         }
@@ -85,7 +85,7 @@ ComboBox {
         anchors.centerIn: parent
         width: parent.width
         height: box.face
-        radius: Theme.corner(Theme.radiusControl, height)
+        radius: Theme.pill(height)
         color: box.down || box.popup.visible ? Theme.lifted : hoverArea.hovered ? Theme.lifted : Theme.raised
         border.width: box.visualFocus ? 2 : 1
         border.color: box.visualFocus ? Theme.focus : box.snug ? Theme.hairline : Theme.edge
@@ -125,7 +125,7 @@ ComboBox {
                     anchors.centerIn: parent
                     width: 10
                     height: 10
-                    radius: box.squareDots ? Theme.spaceRadius(width) : width / 2
+                    radius: box.squareDots ? Theme.spaceRadius(width) : Theme.pill(width)
                     color: box.dotAt(option.index) || "transparent"
                 }
             }
@@ -151,7 +151,7 @@ ComboBox {
             }
         }
         background: Rectangle {
-            radius: Theme.radiusSmall
+            radius: Theme.pill(height)
             color: option.highlighted || option.hovered || option.pressed ? Theme.raised : "transparent"
         }
         highlighted: box.highlightedIndex === index

@@ -147,7 +147,7 @@ Item {
                 x: 6
                 width: parent.width - 12
                 height: Theme.touch ? Theme.fit(52) : Theme.fit(44)
-                radius: Theme.radiusChip
+                radius: Theme.pill(height)
                 color: unHover.hovered ? Theme.raised : "transparent"
                 Row {
                     x: Theme.gapLarge
@@ -167,7 +167,7 @@ Item {
                     x: 6
                     width: col.width - 12
                     height: Theme.touch ? Theme.fit(52) : Theme.fit(44)
-                    radius: Theme.radiusChip
+                    radius: Theme.pill(height)
                     color: rowHover.hovered || (sheet.card && sheet.card.assignee === modelData.username) ? Theme.raised : "transparent"
                     Row {
                         x: Theme.gapLarge
@@ -256,7 +256,7 @@ Item {
                             anchors.centerIn: parent
                             width: Math.min(parent.width, Theme.control + 2)
                             height: width
-                            radius: Theme.corner(Theme.radiusControl, height)
+                            radius: Theme.pill(height)
                             color: dayCell.chosen ? Theme.accent : dayHover.hovered && dayCell.day > 0 ? Theme.raised : "transparent"
                             border.width: dayCell.today && !dayCell.chosen ? 1 : 0
                             border.color: Theme.accent
@@ -509,9 +509,9 @@ Item {
                     x: 6
                     width: parent.width - 12
                     height: Theme.touch ? Theme.fit(52) : Theme.fit(44)
-                    radius: Theme.radiusChip
+                    radius: Theme.pill(height)
                     color: Backend.laneIds[index] === parent.at || laneHover.hovered ? Theme.raised : "transparent"
-                    Rectangle { objectName: "move-dot"; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: 5; color: Theme.laneInk(index) }
+                    Rectangle { objectName: "move-dot"; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: Theme.pill(height); color: Theme.laneInk(index) }
                     Words { x: Theme.gapLarge + 22; anchors.verticalCenter: parent.verticalCenter; text: Backend.laneLabels[index]; strong: Backend.laneIds[index] === parent.parent.at; size: Theme.medium }
                     Icon { visible: Backend.laneIds[index] === parent.parent.at; anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge + 36; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 16; colour: Theme.accent; bg: parent.color }
                     Words { anchors.right: parent.right; anchors.rightMargin: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; text: Backend.lanes[index].count; tone: "faint"; numbers: true }
@@ -580,7 +580,7 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: 6
             anchors.rightMargin: 6
-            radius: Theme.radiusChip
+            radius: Theme.pill(height)
             color: choiceHover.hovered ? Theme.raised : "transparent"
         }
         Icon { visible: choice.glyph.length > 0; x: Theme.gapLarge; anchors.verticalCenter: parent.verticalCenter; name: choice.glyph; size: 18; colour: choice.tone === "bad" ? Theme.bad : Theme.soft; bg: choiceHover.hovered ? Theme.raised : Theme.panel }

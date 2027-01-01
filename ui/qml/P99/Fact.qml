@@ -26,7 +26,7 @@ AbstractButton {
         anchors.centerIn: parent
         width: parent.width
         height: Theme.control
-        radius: Theme.corner(Theme.radiusControl, height)
+        radius: Theme.pill(height)
         color: fact.down || fact.hovered ? Theme.lifted : fact.quiet ? "transparent" : Theme.raised
         border.width: 1
         border.color: Theme.hairline

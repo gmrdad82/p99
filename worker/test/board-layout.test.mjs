@@ -314,7 +314,7 @@ test("the drawer's activity shows people by their picture and username, never a 
 });
 
 const list = (file, name) => JSON.parse(new RegExp(`export const ${name} = (\\[[^\\n]*\\]);`).exec(readFileSync(new URL(`../src/web/${file}`, import.meta.url), "utf8"))[1]);
-const SHAPES = { board: { pills: list("board-kit.js", "PILLS"), chips: list("board-kit.js", "CHIPS"), rounds: list("board-kit.js", "ROUNDS"), icons: list("board-kit.js", "ICONS"), squares: list("board-kit.js", "SQUARES"), tall: list("board-kit.js", "TALL"), free: [...list("board-kit.js", "ROWS"), ...list("board-kit.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), chips: list("sheet.js", "SHEET_CHIPS"), rounds: list("sheet.js", "SHEET_ROUNDS"), icons: list("sheet.js", "SHEET_ICONS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
+const SHAPES = { board: { pills: list("board-kit.js", "PILLS"), rounds: list("board-kit.js", "ROUNDS"), icons: list("board-kit.js", "ICONS"), squares: list("board-kit.js", "SQUARES"), tall: list("board-kit.js", "TALL"), free: [...list("board-kit.js", "ROWS"), ...list("board-kit.js", "PICTURES")], thumb: [".fab"] }, sheet: { pills: list("sheet.js", "SHEET_PILLS"), rounds: list("sheet.js", "SHEET_ROUNDS"), icons: list("sheet.js", "SHEET_ICONS"), tall: list("sheet.js", "SHEET_TALL"), free: [".p99-disc"] } };
 
 function chevrons(root, sels) {
   const out = [];
@@ -339,7 +339,6 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
   const bad = [];
   const seen = new Set();
   const touch = matchMedia("(pointer:coarse)").matches;
-  const unit = parseFloat(getComputedStyle(root.querySelector("*")).getPropertyValue("--u")) || 1;
   const listed = [...pills, ...rounds, ...(sizes.icons || [])].map((x) => at + x).join(",");
   const is = (e, sels) => (sels || []).some((x) => e.matches(x));
   const reach = (e, x, y) => {
@@ -364,7 +363,7 @@ function misshapen(root, pills, rounds, at, sizes = {}) {
       if (seen.has(e)) continue;
       if (shape !== "pill" && Math.abs(b.width - b.height) > 0.6) bad.push("not square: " + name);
       else if (b.width < b.height - 0.6) bad.push("squished: " + name);
-      else if (round ? r < b.height / 2 - 0.6 : Math.abs(r - (is(e, sizes.chips) && !is(e, sizes.icons) ? 8 : 10) * unit) > 0.6) bad.push((round ? "not a circle: " : "not the shared corner: ") + name);
+      else if (r < b.height / 2 - 0.6) bad.push((round ? "not a circle: " : "no round ends: ") + name);
       else if (b.height > most + 0.6) bad.push(`taller than ${most}: ` + name);
       else if (touch && e.matches("button,select,a,[role=button]") && box.bottom > 0 && box.top < innerHeight) {
         const cx = box.left + box.width / 2, cy = box.top + box.height / 2;

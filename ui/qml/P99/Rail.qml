@@ -41,7 +41,7 @@ Rectangle {
         Rectangle {
             objectName: Theme.touch ? "pill-large" : "pill"
             anchors.fill: parent
-            radius: Theme.corner(Theme.radiusControl, height)
+            radius: Theme.pill(height)
             color: small.on ? Theme.lifted : smallHover.hovered ? Theme.raised : "transparent"
             FocusRing { shown: small.activeFocus }
             Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
@@ -97,7 +97,7 @@ Rectangle {
             anchors.centerIn: parent
             width: parent.width
             height: spaceRow.face
-            radius: Theme.corner(Theme.radiusControl, height)
+            radius: Theme.pill(height)
             color: spaceHover.hovered || Nav.spaceSheet ? Theme.raised : "transparent"
             Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         }
@@ -341,7 +341,7 @@ Rectangle {
                 Accessible.onPressAction: Nav.go("me")
                 Rectangle {
                     anchors.fill: parent
-                    radius: Theme.radiusControl
+                    radius: Theme.pill(height)
                     color: meHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
                     Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
                 }

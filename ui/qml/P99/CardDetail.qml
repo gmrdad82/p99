@@ -487,7 +487,7 @@ Rectangle {
                             cut: Text.ElideRight
                             most: facts.most
                             implicitHeight: Theme.control
-                            radius: Theme.corner(Theme.radiusControl, height)
+                            radius: Theme.pill(height)
                             textSize: Theme.controlText
                             Accessible.role: Accessible.StaticText
                             Accessible.name: "Project: " + project
@@ -948,7 +948,7 @@ Rectangle {
                                     width: rx.implicitWidth + 16
                                     height: Theme.fit(28)
                                     objectName: "pill"
-                                    radius: Theme.corner(Theme.radiusChip, height)
+                                    radius: Theme.pill(height)
                                     color: modelData.mine ? Theme.tint(Theme.accent, Theme.dark ? 0.22 : 0.1) : Theme.raised
                                     border.width: 1
                                     border.color: modelData.mine ? Theme.tint(Theme.accent, 0.55) : Theme.hairline
@@ -960,13 +960,13 @@ Rectangle {
                             }
                             Rectangle {
                                 objectName: "pill"
-                                width: 36
+                                width: height
                                 height: Theme.fit(28)
-                                radius: Theme.corner(Theme.radiusChip, height)
+                                radius: Theme.pill(height)
                                 color: "transparent"
                                 border.width: 1
                                 border.color: Theme.hairline
-                                Icon { anchors.centerIn: parent; name: "smile"; size: 16; colour: Theme.faint }
+                                Icon { anchors.centerIn: parent; name: "smile"; size: Theme.centred(16, parent.height); colour: Theme.faint }
                                 TapHandler { margin: Theme.touch ? Math.max(0, (Theme.hit - parent.height) / 2) : 0; onTapped: Nav.sheet = "react:" + entry.model.id }
                                 Tag { name: "react:" + entry.index }
                             }
@@ -974,7 +974,7 @@ Rectangle {
                                 objectName: "pill"
                                 width: replyLabel.implicitWidth + 40
                                 height: Theme.fit(28)
-                                radius: Theme.corner(Theme.radiusControl, height)
+                                radius: Theme.pill(height)
                                 color: "transparent"
                                 Row {
                                     anchors.centerIn: parent

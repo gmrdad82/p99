@@ -66,7 +66,7 @@ Item {
             anchors.margins: -4
             anchors.leftMargin: -8
             anchors.rightMargin: -8
-            radius: Theme.radiusControl
+            radius: Theme.pill(height)
             color: titleHover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
             Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         }
@@ -212,7 +212,7 @@ Item {
             Rectangle {
                 visible: !Theme.touch && !find.activeFocus && !find.text.length && find.width >= 190
                 anchors.right: parent.right
-                anchors.rightMargin: 8
+                anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 width: height
                 height: slash.implicitHeight + 4

@@ -56,8 +56,9 @@ test("the approved Harbor colours are the ones in use", () => {
 });
 
 test("the corners are the same in the web and the app", () => {
-  assert.deepEqual(look.shapes, { control: 10, chip: 8, menu: 12, card: 12, lane: 16 });
+  assert.deepEqual(look.shapes, { control: 10, chip: 8, menu: 12, card: 12, lane: 16, blunt: 18, mark: 5 });
   const css = lookCss(raw);
+  assert.ok(css.includes("--d-r-pill:999px;") && theme.includes("function pill(height) { return height / 2 }"), "round ends");
   for (const [name, size] of Object.entries(look.shapes)) {
     assert.ok(css.includes(`--d-r-${name}:calc(${size}*var(--u));`), name);
     assert.match(theme, new RegExp(`readonly property int radius${name[0].toUpperCase() + name.slice(1)}: ${size}\\n`), name);

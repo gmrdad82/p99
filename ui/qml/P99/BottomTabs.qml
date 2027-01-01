@@ -50,7 +50,7 @@ Rectangle {
                         width: Math.max(20, height, waitCount.implicitWidth + 10)
                         height: Math.round(waitCount.size * 1.4) + 4
                         objectName: "pill"
-                        radius: Theme.corner(Theme.radiusChip, height)
+                        radius: Theme.pill(height)
                         color: Theme.accent
                         border.width: 2
                         border.color: Theme.panel
@@ -69,7 +69,7 @@ Rectangle {
         anchors.centerIn: add
         width: Theme.fab + 10
         height: width
-        radius: width / 2
+        radius: Theme.pill(width)
         color: Theme.panel
     }
 

@@ -378,7 +378,7 @@ Item {
             function leaves() { return [{ item: quoteText }] }
             width: parent ? parent.width : 0
             height: quoteText.height
-            Rectangle { width: 3; height: parent.height; radius: 1.5; color: Theme.hairline }
+            Rectangle { width: 3; height: parent.height; radius: Theme.pill(width); color: Theme.hairline }
             Said {
                 id: quoteText
                 x: 14

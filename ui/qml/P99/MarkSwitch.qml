@@ -23,7 +23,7 @@ Item {
         anchors.centerIn: parent
         width: parent.width
         height: sw.face
-        radius: Theme.corner(Theme.radiusControl, height)
+        radius: Theme.pill(height)
         color: Theme.raised
         border.width: 1
         border.color: Theme.hairline

@@ -20,7 +20,7 @@ html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 @supports not selector(::-webkit-scrollbar) { html { scrollbar-color: var(--p99-scroll-thumb) transparent; } * { scrollbar-width: thin; } }
 ::-webkit-scrollbar { width: calc(8*var(--u)); height: calc(8*var(--u)); }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { border: calc(2*var(--u)) solid transparent; border-radius: 999px; background: var(--p99-scroll-thumb) padding-box; }
+::-webkit-scrollbar-thumb { border: calc(2*var(--u)) solid transparent; border-radius: var(--d-r-pill); background: var(--p99-scroll-thumb) padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--p99-scroll-hover); }
 body {
   min-height: 100vh;
@@ -75,7 +75,7 @@ body::before {
   margin: 0;
   padding: var(--p99-space-sm) var(--p99-space-md);
   border: 1px solid var(--d-edge);
-  border-radius: var(--d-r-control);
+  border-radius: var(--d-r-pill);
   background: var(--d-panel);
   color: var(--d-ink);
   font: calc(16*var(--u))/var(--p99-leading-normal) var(--p99-font-text);
@@ -111,7 +111,7 @@ body::before {
   margin: 0;
   padding: 0 var(--p99-space-lg);
   border: 1px solid var(--p99-rule);
-  border-radius: var(--d-r-control);
+  border-radius: var(--d-r-pill);
   background: var(--p99-sunk);
   color: var(--p99-ink);
   font: var(--p99-weight-semi) var(--p99-text-sm)/var(--p99-leading-tight) var(--p99-font-text);
@@ -138,7 +138,7 @@ p99-root.app-cold { position: fixed; inset: var(--ribbon-at, 0px) 0 0; z-index: 
 .app-hand-mark { display: block; width: min(140*var(--u), 100%); height: auto; }
 .app-hand-say { margin: 0; color: var(--p99-muted); font: var(--p99-weight-medium) var(--p99-text-sm)/var(--p99-leading-normal) var(--p99-font-text); overflow-wrap: anywhere; }
 .app-hand-say b { color: var(--p99-ink); font-weight: var(--p99-weight-bold); }
-.app-hand-line { position: relative; width: calc(160*var(--u)); height: calc(3*var(--u)); overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--p99-ink) 14%, transparent); }
+.app-hand-line { position: relative; width: calc(160*var(--u)); height: calc(3*var(--u)); overflow: hidden; border-radius: var(--d-r-pill); background: color-mix(in srgb, var(--p99-ink) 14%, transparent); }
 .app-hand-line::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: inherit; background: var(--p99-accent-solid); animation: app-hand-run 1.4s var(--p99-ease-in-out) infinite; }
 @keyframes app-hand-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @keyframes app-shimmer { 0% { background-position: 100% 0, 0 0; } 80%, 100% { background-position: 0% 0, 0 0; } }

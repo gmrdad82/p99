@@ -7,7 +7,7 @@ ScrollBar {
     contentItem: Rectangle {
         implicitWidth: 6
         implicitHeight: 6
-        radius: 3
+        radius: Theme.pill(width)
         color: bar.pressed ? Theme.faint : Theme.edge
         objectName: "thumb"
         opacity: bar.size < 1 && (bar.active || bar.hovered) ? 1 : 0

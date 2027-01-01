@@ -26,7 +26,7 @@ Rectangle {
         Accessible.role: Accessible.Button
         Accessible.name: spot.said
         Accessible.onPressAction: spot.pressed()
-        Rectangle { anchors.centerIn: parent; width: 40; height: 40; radius: Theme.radiusControl; color: spotTap.pressed ? Theme.raised : "transparent" }
+        Rectangle { anchors.centerIn: parent; width: 40; height: 40; radius: Theme.pill(height); color: spotTap.pressed ? Theme.raised : "transparent" }
         Icon { visible: spot.glyph.length > 0; anchors.centerIn: parent; name: spot.glyph; size: 22; colour: Theme.soft; bg: Theme.ground }
         TapHandler { id: spotTap; onTapped: spot.pressed() }
     }
@@ -48,7 +48,7 @@ Rectangle {
             Accessible.name: bar.spaceName
             Accessible.description: "Switch space"
             Accessible.onPressAction: Nav.spaceSheet = true
-            Rectangle { anchors.fill: parent; radius: Theme.radiusControl; color: chooserTap.pressed ? Theme.raised : "transparent" }
+            Rectangle { anchors.fill: parent; radius: Theme.pill(height); color: chooserTap.pressed ? Theme.raised : "transparent" }
             Row {
                 id: chooserRow
                 x: 8
@@ -123,7 +123,7 @@ Rectangle {
             Accessible.name: title.text
             Accessible.description: "Choose a project"
             Accessible.onPressAction: Nav.projectSheet = true
-            Rectangle { anchors.fill: parent; radius: Theme.radiusControl; color: pickTap.pressed ? Theme.raised : "transparent" }
+            Rectangle { anchors.fill: parent; anchors.leftMargin: -4; anchors.rightMargin: -4; radius: Theme.pill(height); color: pickTap.pressed ? Theme.raised : "transparent" }
             Column {
                 id: said
                 x: 8
@@ -159,12 +159,12 @@ Rectangle {
                 anchors.centerIn: parent
                 width: Theme.knob
                 height: Theme.knob
-                radius: Theme.corner(Theme.radiusControl, height)
+                radius: Theme.pill(height)
                 color: sieve.on ? Theme.toneGround("accent") : sieveTap.pressed ? Theme.raised : "transparent"
                 border.width: 1
                 border.color: sieve.on ? Theme.accent : Theme.edge
-                Icon { visible: !Backend.mark.length; anchors.centerIn: parent; name: "filters"; size: 18; colour: sieve.on ? Theme.accent : Theme.soft; bg: Theme.ground }
-                Mark { objectName: "ntitle-mark"; visible: Backend.mark.length > 0; anchors.centerIn: parent; value: Backend.mark; size: 18; ring: Theme.ink }
+                Icon { visible: !Backend.mark.length; anchors.centerIn: parent; name: "filters"; size: Theme.centred(18, Theme.knob); colour: sieve.on ? Theme.accent : Theme.soft; bg: Theme.ground }
+                Mark { objectName: "ntitle-mark"; visible: Backend.mark.length > 0; anchors.centerIn: parent; value: Backend.mark; size: Theme.centred(18, Theme.knob); ring: Theme.ink }
             }
             Rectangle {
                 visible: Nav.filtersOn > 1 || Nav.filtersOn === 1 && !Backend.mark.length
@@ -175,7 +175,7 @@ Rectangle {
                 objectName: "pill"
                 height: Math.round(onCount.size * 1.4) + 2
                 width: Math.max(height, onCount.implicitWidth + 8)
-                radius: Theme.corner(Theme.radiusChip, height)
+                radius: Theme.pill(height)
                 color: Theme.accent
                 Words { id: onCount; anchors.centerIn: parent; text: Nav.filtersOn; size: Theme.glyph(11); strong: true; color: Theme.accentInk; Accessible.ignored: true }
             }

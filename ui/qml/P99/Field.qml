@@ -52,7 +52,7 @@ TextField {
     background: Rectangle {
         objectName: Theme.shape("pill", f.face)
         implicitHeight: f.face
-        radius: Theme.corner(Theme.radiusControl, height)
+        radius: Theme.pill(height)
         color: Theme.panel
         border.width: f.activeFocus ? 2 : 1
         border.color: f.activeFocus ? Theme.focus : Theme.edge

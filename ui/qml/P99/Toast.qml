@@ -24,7 +24,7 @@ Rectangle {
     width: Math.max(height, Math.min(parent.width - 32, words.implicitWidth + (act.visible ? act.implicitWidth + 12 : 0) + 48))
     height: words.height + 24
     objectName: "toast"
-    radius: Theme.radiusMenu
+    radius: Math.min(Theme.pill(height), Theme.radiusBlunt)
     color: Theme.toast
     opacity: saying.length ? 1 : 0
     visible: opacity > 0
