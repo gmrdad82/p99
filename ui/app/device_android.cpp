@@ -24,6 +24,14 @@ void p99DeviceChanged(JNIEnv*, jclass, jboolean dark, jfloat scale, jboolean sti
     }, Qt::QueuedConnection);
 }
 
+void p99DeviceBack(JNIEnv*, jclass)
+{
+    QMetaObject::invokeMethod(QCoreApplication::instance(), [] {
+        if (theDevice)
+            emit theDevice->back();
+    }, Qt::QueuedConnection);
+}
+
 QString loaded(const QString& file)
 {
     static QHash<QString, QString> known;
@@ -40,8 +48,8 @@ void Device::watch()
 {
     theDevice = this;
     QJniEnvironment env;
-    const JNINativeMethod methods[] = { { "changed", "(ZFZ)V", reinterpret_cast<void*>(p99DeviceChanged) } };
-    if (!env.registerNativeMethods(Side, methods, 1)) {
+    const JNINativeMethod methods[] = { { "changed", "(ZFZ)V", reinterpret_cast<void*>(p99DeviceChanged) }, { "back", "()V", reinterpret_cast<void*>(p99DeviceBack) } };
+    if (!env.registerNativeMethods(Side, methods, 2)) {
         qWarning("device: the Android side of the device is missing");
         return;
     }
@@ -62,6 +70,12 @@ void Device::bars(bool dark)
 {
     const QJniObject context = QNativeInterface::QAndroidApplication::context();
     QJniObject::callStaticMethod<void>(Side, "bars", "(Landroid/content/Context;Z)V", context.object(), jboolean(dark));
+}
+
+void Device::leave()
+{
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    QJniObject::callStaticMethod<void>(Side, "leave", "(Landroid/content/Context;)V", context.object());
 }
 
 QString Device::family(bool mono) const

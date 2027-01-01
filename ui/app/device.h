@@ -24,6 +24,7 @@ public:
     QString systemMono() const;
 
     Q_INVOKABLE void bars(bool dark);
+    Q_INVOKABLE void leave();
 
     void takeDark(bool dark);
     void takeTextScale(qreal scale);
@@ -31,6 +32,7 @@ public:
     void takeFonts();
 
 signals:
+    void back();
     void darkChanged();
     void textScaleChanged();
     void stillMotionChanged();
