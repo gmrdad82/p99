@@ -26,7 +26,7 @@ Item {
             x: Theme.gapMedium
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.gap
-            Rectangle { objectName: "voice-dot"; width: Theme.glyph(10); height: width; radius: width / 2; color: Theme.bad; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle { objectName: "voice-dot"; width: Theme.glyph(10); height: width; radius: Theme.pill(width); color: Theme.bad; anchors.verticalCenter: parent.verticalCenter }
             Words { objectName: "voice-taken"; text: Voices.clock(Voices.taken); strong: true; numbers: true; anchors.verticalCenter: parent.verticalCenter }
             Words { text: "Recording, up to 5 minutes"; size: Theme.small + 1; tone: "soft"; anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, Math.min(implicitWidth, drop.x - x - parent.x - Theme.gap)) }
         }

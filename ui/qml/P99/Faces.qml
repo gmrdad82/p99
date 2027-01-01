@@ -90,7 +90,7 @@ Item {
         x: faces.size + (faces.count - 1) * faces.step + faces.unit * 7
         width: faces.plusWidth(faces.hidden)
         height: faces.size
-        radius: height / 2
+        radius: Theme.pill(height)
         color: Theme.lifted
         Words {
             id: plusText

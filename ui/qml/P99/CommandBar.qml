@@ -14,7 +14,7 @@ Rectangle {
     visible: height > 0 && opacity > 0
     clip: !floats
     color: Theme.work
-    radius: floats ? Theme.radiusMenu + 5 : 0
+    radius: floats ? Theme.pill(height) : 0
     border.width: floats ? 1 : 0
     border.color: Theme.hairline
     Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }

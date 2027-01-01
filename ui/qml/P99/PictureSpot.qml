@@ -7,7 +7,7 @@ Item {
     property string tag: ""
     property string says: "Change picture"
     property real size: 30
-    property real corner: size / 2
+    property real corner: Theme.pill(size)
     property bool able: true
     property bool has: false
     property bool centred: false
@@ -71,7 +71,7 @@ Item {
         readonly property int side: spot.quiet ? 16 : Theme.touch ? 30 : 26
         width: side
         height: side
-        radius: width / 2
+        radius: Theme.pill(width)
         x: parent.width - width + (spot.quiet ? 5 : 2)
         y: parent.height - height + (spot.quiet ? 5 : 2)
         color: Theme.accent
@@ -108,7 +108,7 @@ Item {
         signal chosen()
         width: parent ? parent.width : 0
         height: Theme.touch ? Theme.hit : 34
-        radius: Theme.radiusChip
+        radius: Theme.pill(height)
         color: activeFocus || rowHover.hovered ? Theme.raised : "transparent"
         activeFocusOnTab: visible
         Accessible.role: Accessible.MenuItem

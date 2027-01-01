@@ -246,7 +246,7 @@ Rectangle {
             z: 10
             width: 40
             height: 40
-            radius: 20
+            radius: Theme.pill(height)
             color: Theme.ground
             border.width: 1
             border.color: Theme.hairline

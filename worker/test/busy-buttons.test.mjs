@@ -124,7 +124,7 @@ test("the busy look is eased, never stepped, and stands still when the device as
   const css = /export const PRESS_CSS = `([^`]*)`/.exec(sheet)[1];
   assert.match(css, /animation:p99-press 1\.2s cubic-bezier/);
   assert.match(css, /animation:p99-breathe \.6s cubic-bezier[^;]*alternate/);
-  assert.match(css, /\.p99-press-t::after\{[^}]*width:max\(10\*var\(--u\),30%\);height:calc\(2\*var\(--u\)\);border-radius:1px;[^}]*opacity:\.85;[^}]*animation:p99-press-bar \.6s ease-in-out infinite alternate/);
+  assert.match(css, /\.p99-press-t::after\{[^}]*width:max\(10\*var\(--u\),30%\);height:calc\(2\*var\(--u\)\);border-radius:var\(--d-r-pill\);[^}]*opacity:\.85;[^}]*animation:p99-press-bar \.6s ease-in-out infinite alternate/);
   assert.match(css, /@keyframes p99-press-bar\{from\{left:0\}to\{left:calc\(100% - max\(10\*var\(--u\),30%\)\)\}\}/);
   assert.doesNotMatch(css, /steps\(/);
   const calm = /@media \(prefers-reduced-motion:reduce\)\{(.*)\}/.exec(css)[1];

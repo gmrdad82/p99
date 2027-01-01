@@ -95,7 +95,7 @@ Item {
         visible: dot.asIcon && (hit.activeFocus || over.hovered)
         anchors.fill: parent
         objectName: "pill"
-        radius: Theme.corner(Theme.radiusControl, height)
+        radius: Theme.pill(height)
         color: over.hovered ? Theme.toneGround("accent") : "transparent"
         FocusRing { shown: hit.activeFocus }
     }

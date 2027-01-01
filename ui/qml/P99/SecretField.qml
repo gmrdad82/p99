@@ -66,7 +66,7 @@ FocusScope {
             anchors.centerIn: parent
             width: eye.face
             height: width
-            radius: width / 2
+            radius: Theme.pill(width)
             color: tap.pressed ? Theme.lifted : hover.hovered ? Theme.raised : "transparent"
             Behavior on color { enabled: !Theme.turning; ColorAnimation { duration: Theme.fast; easing.type: Theme.easing } }
             Icon { anchors.centerIn: parent; name: "eye"; slashed: f.shown; size: 16; colour: Theme.soft; bg: parent.color.a > 0 ? parent.color : Theme.panel }

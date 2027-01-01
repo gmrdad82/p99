@@ -65,7 +65,7 @@ async function off(page, typed, least = 1) {
     await show("visible");
     const line = await middle(page, f.i + list.length, 8);
     await show("hidden");
-    const field = await middle(page, f.i, f.left);
+    const field = await middle(page, f.i, f.left + 6);
     const at = f.tall ? field.from - f.first : field.at;
     out.push({ name: f.name, high: Math.round(field.h), tall: f.tall, off: field.at === null ? null : Math.round(Math.min(Math.abs(at), Math.abs(at - line.at)) * 100) / 100 });
   }

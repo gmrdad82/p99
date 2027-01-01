@@ -10,7 +10,7 @@ Rectangle {
     objectName: "pill"
     implicitWidth: Math.max(implicitHeight, label.implicitWidth + 16)
     implicitHeight: Theme.around(Theme.fit(22), textSize, Font.DemiBold)
-    radius: Theme.corner(Theme.radiusChip, height)
+    radius: Theme.pill(height)
     color: filled ? Theme.tone(tone) : tone === "soft" || tone === "faint" ? Theme.raised : Theme.toneGround(tone)
     Words {
         id: label

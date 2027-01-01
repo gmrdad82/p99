@@ -39,7 +39,7 @@ Item {
         x: 6
         width: list.width - 12
         height: Theme.fit(52)
-        radius: Theme.radiusChip
+        radius: Theme.pill(height)
         color: current || rowHover.hovered ? Theme.raised : "transparent"
         Accessible.role: Accessible.Button
         Accessible.name: row.label
@@ -213,7 +213,7 @@ Item {
                     x: 6
                     width: list.width - 12
                     height: Theme.fit(52)
-                    radius: Theme.radiusChip
+                    radius: Theme.pill(height)
                     color: addHover.hovered ? Theme.raised : "transparent"
                     Row {
                         x: Theme.gapLarge

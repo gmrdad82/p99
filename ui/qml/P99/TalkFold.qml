@@ -21,7 +21,7 @@ Item {
         objectName: "talk-line"
         width: parent.width
         height: Math.max(Theme.reach(Theme.control), Theme.fit(32))
-        radius: Theme.radiusControl
+        radius: Theme.pill(height)
         color: over.hovered ? Theme.raised : "transparent"
         border.width: 1
         border.color: Theme.hairline

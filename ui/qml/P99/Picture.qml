@@ -6,7 +6,7 @@ Item {
     id: picture
     property string source: ""
     property real size: 24
-    property real corner: size / 2
+    property real corner: Theme.pill(size)
     property string faceName: "picture"
     readonly property bool masked: GraphicsInfo.api !== GraphicsInfo.Software
     readonly property bool ready: source.length > 0 && face.status === Image.Ready

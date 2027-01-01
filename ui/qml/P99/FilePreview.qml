@@ -208,7 +208,7 @@ Item {
                 anchors.centerIn: parent
                 width: Math.round(Math.min(stand.height * 0.3, Theme.glyph(26)))
                 height: width
-                radius: width / 2
+                radius: Theme.pill(width)
                 color: "#8c000000"
                 Icon { anchors.centerIn: parent; name: "play"; size: Math.round(parent.width * 0.6); bg: "#000000"; colour: "#ffffff" }
             }
@@ -219,7 +219,7 @@ Item {
                 y: Math.round((face.height + face.paintedHeight) / 2 - height - 2)
                 width: long.implicitWidth + 6
                 height: long.implicitHeight
-                radius: 4
+                radius: Theme.radiusMark
                 color: "#9e000000"
                 Words { id: long; anchors.centerIn: parent; text: Backend.longSaid(preview.file.seconds || 0); color: "#ffffff"; numbers: true; size: Theme.sp(Theme.phone ? 8 : 9) }
             }
@@ -280,7 +280,7 @@ Item {
                 anchors.centerIn: parent
                 width: cut.dot
                 height: width
-                radius: width / 2
+                radius: Theme.pill(width)
                 color: cut.hovered || cut.down ? Theme.lifted : Theme.panel
                 border.width: 1
                 border.color: Theme.hairline

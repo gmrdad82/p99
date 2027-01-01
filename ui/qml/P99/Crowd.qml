@@ -56,7 +56,7 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: -2
-                radius: width / 2
+                radius: Theme.pill(width)
                 color: one.on ? Theme.accent : Theme.ground
                 FocusRing { shown: one.activeFocus; gap: 0 }
             }
@@ -74,7 +74,7 @@ Item {
         z: 1
         width: Math.max(crowd.face, restWords.implicitWidth + 12)
         height: crowd.face
-        radius: height / 2
+        radius: Theme.pill(height)
         anchors.verticalCenter: parent.verticalCenter
         color: Theme.raised
         Accessible.role: Accessible.Button

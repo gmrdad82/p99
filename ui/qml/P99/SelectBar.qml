@@ -26,7 +26,7 @@ Item {
     MenuPanel {
         objectName: "pill"
         anchors.fill: parent
-        radius: Theme.radiusMenu
+        radius: Theme.pill(height)
         Tag { name: "select-bar:face" }
     }
 

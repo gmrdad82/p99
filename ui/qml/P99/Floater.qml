@@ -6,7 +6,7 @@ Rectangle {
     id: floater
     property bool shown: false
     property real room: 480
-    radius: Math.min(height / 2, Theme.radiusMenu + 5)
+    radius: Math.min(Theme.pill(height), Theme.radiusBlunt)
     border.width: 1
     border.color: Theme.hairline
     opacity: shown ? 1 : 0

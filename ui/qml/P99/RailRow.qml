@@ -39,7 +39,7 @@ Item {
         anchors.centerIn: parent
         width: parent.width
         height: r.face
-        radius: Theme.corner(Theme.radiusControl, height)
+        radius: Theme.pill(height)
         color: r.selected ? (r.ringed ? Theme.tint(Theme.accent, 0.15) : Theme.lifted) : hover.hovered ? Theme.tint(Theme.raised, 0.6) : "transparent"
         border.width: r.selected && r.ringed ? 1 : 0
         border.color: Theme.tint(Theme.accent, 0.45)
