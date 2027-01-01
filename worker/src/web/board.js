@@ -254,7 +254,7 @@ function load() {
     B.easeNext = false;
     B.data = { board: d.board, cards: cards.sort(laneOrder), away: Array.isArray(d.away) ? d.away : [], done: d.done || null, pending: Array.isArray(d.pending) ? d.pending : [] };
     B.stale = false;
-    news(cards, B.data.away.length > 0 || B.data.pending.length > 0);
+    news(cards, B.data.away.length > 0 || B.data.pending.length > 0, d.asked || {});
     paint();
     watchTurns();
     if (B.view === "search") hunt();
@@ -2164,23 +2164,31 @@ function begun(c, now, was, me) {
   return now.soon && (was.due === now.due ? !was.soon : !byHand(c, me)) ? "due" : "";
 }
 
-function news(list, missing) {
+function waitedBy(me) {
+  if (B.waitedBy !== me.username) Object.assign(B, { waitedBy: me.username, waited: new Map(), waitedIn: new Set() });
+  return B.waited;
+}
+
+const UNWAITED = { said: null, at: "", awaits: false, soon: false, due: "", loud: false, live: 0, told: "" };
+
+function news(list, missing, asked) {
   const me = B.ctx && B.ctx.me;
   if (B.cold || !me || !me.username) return;
-  if (B.waitedBy !== me.username) Object.assign(B, { waitedBy: me.username, waited: new Map(), waitedIn: new Set() });
-  const fresh = [], here = new Map();
+  const waited = waitedBy(me), fresh = [], here = new Map();
   for (const c of list) {
     const id = idOf(c), now = waitNow(c), at = c.space || "";
-    const known = B.waitedIn.has(at), was = B.waited.get(id) || { said: null, at: "", awaits: false, soon: false, due: "", loud: false };
+    const known = B.waitedIn.has(at), was = waited.get(id) || UNWAITED;
     const why = known ? begun(c, now, was, me) : now.soon && !now.said && !now.awaits ? "due" : "";
     here.set(id, now);
+    now.told = why && why !== "due" && why !== "check" ? now.at : was.told;
     if (now.at < was.at) now.at = was.at;
+    if (was.live && was.live >= (asked[at] || 0)) Object.assign(now, { live: was.live, loud: true });
     if (why === "due") fresh.push(c);
     else if (why === "ask") tell(t("asked", { key: shownKey(id) }), c.ask || "", { key: id });
     else if (why === "check") tell(t("to_check", { key: shownKey(id) }), c.title || "", { key: id });
     else if (why) tell(t(why === "reply" ? "replied" : "mentioned", { who: nameOf(c), key: shownKey(id) }), c.title || "", { key: id });
   }
-  for (const [id, now] of here) B.waited.set(id, now);
+  for (const [id, now] of here) waited.set(id, now);
   for (const c of list) B.waitedIn.add(c.space || "");
   if (!missing) B.waitedIn.add("");
   toldDue(list.filter((c) => c.soon), fresh);
@@ -2199,8 +2207,9 @@ function heard(ev) {
   B.heard.add(at);
   const by = (ev.by && (ev.by.username || ev.by.name)) || t("someone"), x = find(ev.key);
   if (x && !x.mention) { Object.assign(x, { mention: true, waitWhy: why, waitAt: new Date(clock()).toISOString() }); paint(); }
-  const was = B.waited && B.waited.get(x ? idOf(x) : ev.key);
-  if (was) Object.assign(was, { live: true, loud: true });
+  const waited = waitedBy(me), id = x ? idOf(x) : ev.key, was = waited.get(id) || UNWAITED;
+  waited.set(id, { ...was, live: performance.now(), loud: true });
+  if (ev.at && was.told >= ev.at) return;
   tell(t(why === "mention" ? "mentioned" : "replied", { who: by, key: shownKey(ev.key) }), ev.said ? ev.said + (ev.said.length >= 120 ? "…" : "") : "", ev);
 }
 

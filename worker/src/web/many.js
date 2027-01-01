@@ -353,11 +353,13 @@ export function many(o) {
     return { role, username: first.username, name: first.name, email: first.email, space: from ? from.handle : undefined };
   };
 
+  const askedAt = new WeakMap();
+
   const boardOf = (s, base) => {
     if (s.flight && s.flight.base === base) return s.flight.p;
     const copy = s.copy && s.copy.base === base && s.copy.cursor ? s.copy : null;
     const q = copy ? (base ? base + "&" : "") + "since=" + encodeURIComponent(copy.cursor) : base;
-    const f = { base };
+    const f = { base }, began = performance.now();
     f.p = M.call(s, "GET", "/board" + (q ? "?" + q : "")).then((d) => {
       if (!d || !d.board || !Array.isArray(d.board.lanes) || !Array.isArray(d.cards)) throw pageError(200);
       const now = copy && s.copy === copy && d.cursor ? merged(copy.d, d) : copy ? null : d;
@@ -366,6 +368,7 @@ export function many(o) {
         s.copy = null;
         return boardOf(s, base);
       }
+      askedAt.set(now, began);
       if (s.flight === f || !s.copy || s.copy.cold) {
         s.copy = { base, cursor: d.cursor || null, d: now, at: Date.now() };
         keep(s);
@@ -462,9 +465,11 @@ export function many(o) {
       const seen = [];
       const due = [];
       const dated = [];
+      const asked = {};
       let today = null;
       let done = { count: 0, q: null, groups: [] };
       for (const { s, d } of ok) {
+        asked[s.handle] = askedAt.get(d) || 0;
         if (done && d.done && Array.isArray(d.done.groups)) {
           done.count += d.done.count || 0;
           done.q = d.done.q;
@@ -490,7 +495,7 @@ export function many(o) {
         for (const k of Array.isArray(d.seen) ? d.seen : []) seen.push(idOf(s.handle, k));
         if (!today && typeof d.today === "string") today = d.today;
       }
-      return { board: { lanes }, cards, projects: [], done, away, mentioned, asks, waits, settled, turns, pins, seen, due, dated, today, pending, cold: ok.some((r) => r.s.copy && r.s.copy.cold) };
+      return { board: { lanes }, cards, projects: [], done, away, mentioned, asks, waits, settled, turns, pins, seen, due, dated, today, pending, asked, cold: ok.some((r) => r.s.copy && r.s.copy.cold) };
     });
   };
 
