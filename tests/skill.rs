@@ -369,16 +369,15 @@ fn a_card_in_an_agents_own_chat_is_one_link_its_own_apps_can_open() {
     let start = "In your own chat with the person you work for, a card is one link";
     let working = own("working-as-the-person.md", start);
     for said in [
-        "its text the key alone, never two links side by side, with 🅿️ and a nonbreaking space in front of it (`🅿️\u{a0}[BUG-12](…)`)",
-        "Claude gives the card's `url` (`https://p99.pitomd.com/<space>/<KEY>`)",
-        "Codex, and any other agent, gives `app_url` (`p99://card/<space>/<KEY>`)",
+        "its text the key alone (`[BUG-12](…)`), never two links side by side, with no emoji",
+        "Every agent gives the card's `url` (`https://p99.pitomd.com/<space>/<KEY>`)",
+        "`app_url` is never written there",
     ] {
         assert!(working.contains(said), "{said}: {working}");
     }
     let reading = own("reading.md", start);
     for said in [
-        "one link with the key alone as its text and 🅿️ in front of it (`🅿️\u{a0}[BUG-12](…)`)",
-        "Claude gives `url` as its address, Codex and any other agent `app_url`",
+        "one link with the key alone as its text (`[BUG-12](…)`) and `url` as its address, whichever agent you are",
     ] {
         assert!(reading.contains(said), "{said}: {reading}");
     }
